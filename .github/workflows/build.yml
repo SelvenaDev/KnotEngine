@@ -93,6 +93,12 @@ jobs:
         shell: bash
         run: haxelib run lime build ${{ inputs.buildArgs }}
 
+      - name: Setup MSVC
+        if: startsWith(inputs.name, 'Windows')
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       # Strip native binaries and remove symbol files. APKs are intentionally
       # excluded because changing an APK after signing invalidates its signature.
       - name: Strip Linux and remove symbols
