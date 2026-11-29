@@ -66,7 +66,10 @@ jobs:
           sudo apt-get install -y libvlc-dev libvlccore-dev
           if [[ "${{ inputs.name }}" == "Linux x32" ]]; then
             sudo apt-get install -y gcc-11-multilib g++-11-multilib libc6-dev-i386
-            ls /usr/include/x86_64-linux-gnu/c++/11/32/bits/c++config.h
+            sudo apt-get install -y libvlc5:i386 libvlccore9:i386
+            sudo ln -sf /usr/lib/i386-linux-gnu/libvlc.so.5 /usr/lib/i386-linux-gnu/libvlc.so
+            sudo ln -sf /usr/lib/i386-linux-gnu/libvlccore.so.9 /usr/lib/i386-linux-gnu/libvlccore.so
+            ls -l /usr/lib/i386-linux-gnu/libvlc.so /usr/lib/i386-linux-gnu/libvlccore.so
           fi
 
       - name: Setup XCode
