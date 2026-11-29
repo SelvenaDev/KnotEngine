@@ -15,21 +15,11 @@ jobs:
             buildArgs: "windows -final"
             artifactName: Windows x64
             artifactPath: export\release\windows\bin
-          - name: Windows x32
-            os: windows-2022
-            buildArgs: "windows -final -32 -D HXCPP_M32"
-            artifactName: Windows x32
-            artifactPath: export\32bit\windows\bin
           - name: Linux x64
             os: ubuntu-22.04
             buildArgs: "linux -final"
             artifactName: Linux x64
             artifactPath: export/release/linux/bin
-          - name: Linux x32
-            os: ubuntu-22.04
-            buildArgs: "linux -final -32 -D HXCPP_M32"
-            artifactName: Linux x32
-            artifactPath: export/32bit/linux/bin
           - name: MacOS
             os: macos-15
             buildArgs: "mac -final"
@@ -48,7 +38,7 @@ jobs:
           - name: iOS
             os: macos-15
             buildArgs: "ios -final -nosign"
-            artifactName: IOS
+            artifactName: iOS
             artifactPath: "export/release/ios/build/Release-iphoneos/*.ipa"
     uses: ./.github/workflows/build.yml
     with:
