@@ -45,13 +45,7 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: ''
-      - name: Pin hxcpp for Windows
-        if: startsWith(inputs.name, 'Windows')
-        shell: pwsh
-        run: |
-          haxelib install hxcpp 4.3.2 --quiet
-          haxelib set hxcpp 4.3.2
-          haxelib list
+          
       - name: Setup Android NDK
         if: startsWith(inputs.name, 'Android')
         uses: nttld/setup-ndk@main
@@ -64,15 +58,16 @@ jobs:
         with:
           haxe-version: ${{ env.HAXE_VERSION }}
 
-      - name: Install Linux dependencies
-        if: startsWith(inputs.name, 'Linux')
+      - name: Install Libraries
+        shell: bash
         run: |
-          sudo dpkg --add-architecture i386
-          sudo apt-get update
-          sudo apt-get install -y libvlc-dev libvlccore-dev
-          if [[ "${{ inputs.name }}" == "Linux x32" ]]; then
-            sudo apt-get install -y g++-multilib libc6-dev-i386
+          haxelib install hmm --quiet
+          haxelib run hmm install --quiet
+          if [[ "${{ inputs.name }}" == Windows* ]]; then
+            haxelib install hxcpp 4.3.2 --quiet
+            haxelib set hxcpp 4.3.2
           fi
+          haxelib list
 
       - name: Setup XCode
         if: inputs.name == 'iOS'
