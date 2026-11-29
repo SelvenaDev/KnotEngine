@@ -95,7 +95,13 @@ jobs:
         with:
           arch: x64
 
+      - name: Compile Windows Release
+        if: startsWith(inputs.name, 'Windows')
+        shell: pwsh
+        run: haxelib run lime build ${{ inputs.buildArgs }}
+
       - name: Compile Release
+        if: ${{ !startsWith(inputs.name, 'Windows') }}
         shell: bash
         run: haxelib run lime build ${{ inputs.buildArgs }}
 
