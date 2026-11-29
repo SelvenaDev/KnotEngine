@@ -103,7 +103,7 @@ jobs:
         shell: pwsh
         run: |
           Get-Command cl.exe
-          cl.exe /Bv
+          cl.exe
 
       - name: Compile Windows Release
         if: startsWith(inputs.name, 'Windows')
