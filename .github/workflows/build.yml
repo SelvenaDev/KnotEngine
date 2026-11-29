@@ -45,7 +45,13 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: ''
-
+      - name: Pin hxcpp for Windows
+        if: startsWith(inputs.name, 'Windows')
+        shell: pwsh
+        run: |
+          haxelib install hxcpp 4.3.2 --quiet
+          haxelib set hxcpp 4.3.2
+          haxelib list
       - name: Setup Android NDK
         if: startsWith(inputs.name, 'Android')
         uses: nttld/setup-ndk@main
