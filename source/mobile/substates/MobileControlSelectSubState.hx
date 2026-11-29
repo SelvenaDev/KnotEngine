@@ -7,6 +7,7 @@ import flixel.input.keyboard.FlxKey;
 
 import funkin.options.BaseOptionsMenu;
 import funkin.options.Option;
+import flixel.input.touch.FlxTouch;
 
 class MobileOptionsSubState extends BaseOptionsMenu
 {
