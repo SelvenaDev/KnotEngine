@@ -89,15 +89,15 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
 
-      - name: Compile Release
-        shell: bash
-        run: haxelib run lime build ${{ inputs.buildArgs }}
-
       - name: Setup MSVC
         if: startsWith(inputs.name, 'Windows')
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+
+      - name: Compile Release
+        shell: bash
+        run: haxelib run lime build ${{ inputs.buildArgs }}
 
       # Strip native binaries and remove symbol files. APKs are intentionally
       # excluded because changing an APK after signing invalidates its signature.
