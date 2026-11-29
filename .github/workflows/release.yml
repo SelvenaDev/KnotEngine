@@ -53,4 +53,48 @@ jobs:
       os: ${{ matrix.os }}
       buildArgs: ${{ matrix.buildArgs }}
       artifactName: ${{ matrix.artifactName }}
-      artifactPath: ${{
+      artifactPath: ${{ matrix.artifactPath }}
+
+  releaser:
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions: write-all
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: /home/runner/artifacts
+
+      - name: Package desktop artifacts
+        shell: bash
+        run: |
+          cd /home/runner/artifacts
+          for dir in "Windows x64" "Linux x64" MacOS; do
+            [ -d "$dir" ] || continue
+            safe=$(echo "$dir" | tr ' ' '-')
+            if [[ "$dir" == Linux* || "$dir" == MacOS ]]; then
+              tar -czf "/home/runner/${{ env.PROJECT_NAME }}-${safe}.tar.gz" "$dir"
+            else
+              zip -qr "/home/runner/${{ env.PROJECT_NAME }}-${safe}.zip" "$dir"
+            fi
+          done
+
+      - name: Package mobile artifacts
+        shell: bash
+        run: |
+          x64=$(find "/home/runner/artifacts/Android x64" -type f -name '*.apk' -print -quit)
+          x32=$(find "/home/runner/artifacts/Android x32" -type f -name '*.apk' -print -quit)
+          [ -z "$x64" ] || cp "$x64" "/home/runner/${{ env.PROJECT_NAME }}-Android-x64.apk"
+          [ -z "$x32" ] || cp "$x32" "/home/runner/${{ env.PROJECT_NAME }}-Android-x32.apk"
+          find /home/runner/artifacts -type f -name '*.ipa' -exec cp {} /home/runner/ \;
+
+      - name: Publish The Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "7.0.0"
+          tag_name: "7.0.0"
+          files: |
+            /home/runner/*.apk
+            /home/runner/*.ipa
+            /home/runner/*.tar.gz
+            /home/runner/*.zip
