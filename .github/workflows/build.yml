@@ -65,8 +65,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libvlc-dev libvlccore-dev
           if [[ "${{ inputs.name }}" == "Linux x32" ]]; then
-            sudo apt-get install -y gcc-11-multilib g++-11-multilib libc6-dev-i386
-            ls /usr/include/x86_64-linux-gnu/c++/11/32/bits/c++config.h
+            sudo apt-get install -y g++-multilib libc6-dev-i386
           fi
 
       - name: Setup XCode
@@ -76,15 +75,9 @@ jobs:
           xcode-version: '16.4'
 
       - name: Install Libraries
-        shell: bash
         run: |
           haxelib install hmm --quiet
           haxelib run hmm install --quiet
-          if [[ "${{ inputs.name }}" == Windows* ]]; then
-            haxelib install hxcpp 4.3.2 --quiet
-            haxelib set hxcpp 4.3.2
-          fi
-          haxelib list
 
       - name: Configure Android
         if: startsWith(inputs.name, 'Android')
@@ -96,29 +89,12 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
 
-      - name: Setup MSVC
-        if: startsWith(inputs.name, 'Windows')
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: ${{ inputs.name == 'Windows x32' && 'x86' || 'x64' }}
-
-      - name: Verify MSVC
-        if: startsWith(inputs.name, 'Windows')
-        shell: pwsh
-        run: |
-          Get-Command cl.exe
-          cl.exe
-
-      - name: Compile Windows Release
-        if: startsWith(inputs.name, 'Windows')
-        shell: pwsh
-        run: haxelib run lime build ${{ inputs.buildArgs }}
-
       - name: Compile Release
-        if: ${{ !startsWith(inputs.name, 'Windows') }}
         shell: bash
         run: haxelib run lime build ${{ inputs.buildArgs }}
 
+      # Strip native binaries and remove symbol files. APKs are intentionally
+      # excluded because changing an APK after signing invalidates its signature.
       - name: Strip Linux and remove symbols
         if: startsWith(inputs.name, 'Linux')
         shell: bash
