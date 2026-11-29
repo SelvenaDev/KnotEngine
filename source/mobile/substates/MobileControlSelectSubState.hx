@@ -1,4 +1,4 @@
-package mobile.options;
+package mobile.substates;
 
 import mobile.data.backend.MobileScaleMode;
 import mobile.data.backend.MobileData;
