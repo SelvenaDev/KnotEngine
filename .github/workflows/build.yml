@@ -45,7 +45,7 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: ''
-          
+
       - name: Setup Android NDK
         if: startsWith(inputs.name, 'Android')
         uses: nttld/setup-ndk@main
@@ -58,6 +58,23 @@ jobs:
         with:
           haxe-version: ${{ env.HAXE_VERSION }}
 
+      - name: Install Linux dependencies
+        if: startsWith(inputs.name, 'Linux')
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y libvlc-dev libvlccore-dev
+          if [[ "${{ inputs.name }}" == "Linux x32" ]]; then
+            sudo apt-get install -y gcc-11-multilib g++-11-multilib libc6-dev-i386
+            ls /usr/include/x86_64-linux-gnu/c++/11/32/bits/c++config.h
+          fi
+
+      - name: Setup XCode
+        if: inputs.name == 'iOS'
+        uses: maxim-lobanov/setup-xcode@master
+        with:
+          xcode-version: '16.4'
+
       - name: Install Libraries
         shell: bash
         run: |
@@ -69,17 +86,6 @@ jobs:
           fi
           haxelib list
 
-      - name: Setup XCode
-        if: inputs.name == 'iOS'
-        uses: maxim-lobanov/setup-xcode@master
-        with:
-          xcode-version: '16.4'
-
-      - name: Install Libraries
-        run: |
-          haxelib install hmm --quiet
-          haxelib run hmm install --quiet
-
       - name: Configure Android
         if: startsWith(inputs.name, 'Android')
         run: |
@@ -90,9 +96,6 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
 
-      # HXCPP needs the Visual C++ compiler environment initialized on the
-      # GitHub-hosted Windows runner. Match the toolchain architecture to the
-      # requested Windows build instead of relying on the runner's default PATH.
       - name: Setup MSVC
         if: startsWith(inputs.name, 'Windows')
         uses: ilammy/msvc-dev-cmd@v1
@@ -116,8 +119,6 @@ jobs:
         shell: bash
         run: haxelib run lime build ${{ inputs.buildArgs }}
 
-      # Strip native binaries and remove symbol files. APKs are intentionally
-      # excluded because changing an APK after signing invalidates its signature.
       - name: Strip Linux and remove symbols
         if: startsWith(inputs.name, 'Linux')
         shell: bash
