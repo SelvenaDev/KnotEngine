@@ -19,6 +19,8 @@ typedef StageFile = {
 	var camera_opponent:Array<Float>;
 	var camera_girlfriend:Array<Float>;
 	var camera_speed:Null<Float>;
+	@:optional var vSliceProps:Array<Dynamic>;
+	@:optional var vSliceCharacters:Dynamic;
 }
 
 class StageData {
@@ -89,16 +91,21 @@ class StageData {
 		var modPath:String = Paths.modFolders('stages/' + stage + '.json');
 		if(FileSystem.exists(modPath)) {
 			rawJson = File.getContent(modPath);
-		} else if(FileSystem.exists(path)) {
-			rawJson = File.getContent(path);
+		} else {
+			// A Psych stage supplied by the mod wins, but a V-Slice stage should be
+			// tried before Psych's built-in stage with the same id.
+			var vSliceStage:Dynamic = VSliceCompat.loadStage(stage);
+			if(vSliceStage != null) return cast vSliceStage;
+			if(FileSystem.exists(path)) rawJson = File.getContent(path);
 		}
 		#else
 		if(Assets.exists(path)) {
 			rawJson = Assets.getText(path);
 		}
 		#end
-		else
-		{
+		if(rawJson == null) {
+			var vSliceStage:Dynamic = VSliceCompat.loadStage(stage);
+			if(vSliceStage != null) return cast vSliceStage;
 			return null;
 		}
 		return cast tjson.TJSON.parse(rawJson);

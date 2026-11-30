@@ -18,6 +18,9 @@ import sys.io.File;
  *   songs/<id>/Inst.ogg, Voices-<char>.ogg                ->  found through Paths.inst / Paths.voices
  *
  * Psych files always win: V-Slice data is only used when the Psych file does not exist.
+ * This converts chart data and selected runtime behaviors; it does not execute V-Slice's
+ * class-based .hxc Song/Module/ScriptedSongEvent API. Unmapped chart events are preserved
+ * for Psych scripts through the PlayState onVSliceEvent callback.
  */
 typedef VSliceEntry =
 {
@@ -37,6 +40,10 @@ typedef VSliceEntry =
 class VSliceCompat
 {
 	static var index:Map<String, VSliceEntry> = null;
+	static var imageResolutionCache:Map<String, String> = new Map();
+	static var imageDirectoryCache:Map<String, Map<String, String>> = new Map();
+	static var imageResolutionContext:String = null;
+	static var countdownDataCache:Map<String, Dynamic> = new Map();
 
 	// vocal files of the last converted song:  ["player" => ["bf"], "opponent" => ["dad"]]
 	public static var playerVocals:Array<String> = [];
@@ -45,6 +52,7 @@ class VSliceCompat
 	// audio suffix of the last converted song: "erect" -> Inst-erect.ogg, Voices-bf-erect.ogg
 	public static var instSuffix:String = '';
 	public static var voiceSuffix:String = '';
+	public static var currentNoteStyleId:String = '';
 
 	public static function resetVariation():Void
 	{
@@ -73,6 +81,11 @@ class VSliceCompat
 	public static function rebuildIndex():Void
 	{
 		index = new Map();
+		Paths.clearModDirectoryNameCache();
+		imageResolutionCache = new Map();
+		imageDirectoryCache = new Map();
+		imageResolutionContext = null;
+		countdownDataCache = new Map();
 		#if (sys && MODS_ALLOWED)
 		// '' = the global mods folder. Disabled mods are skipped, so switching a mod off in the
 		// Mods menu also removes its V-Slice songs.
@@ -179,6 +192,7 @@ class VSliceCompat
 		#if (sys && MODS_ALLOWED)
 		// the separate events chart belongs to Psych songs only
 		if (jsonInput == 'events') return null;
+		currentNoteStyleId = '';
 		var entry:VSliceEntry = find(folder != null ? folder : jsonInput);
 		if (entry == null) entry = find(jsonInput);
 		if (entry == null) return null;
@@ -218,8 +232,9 @@ class VSliceCompat
 		var meta:Dynamic = Json.parse(File.getContent(metaFile));
 		var chart:Dynamic = Json.parse(File.getContent(chartFile));
 
-		var play:Dynamic = meta.playData;
-		var chars:Dynamic = (play != null) ? play.characters : null;
+			var play:Dynamic = meta.playData;
+			var chars:Dynamic = (play != null) ? play.characters : null;
+			currentNoteStyleId = play != null && play.noteStyle != null ? Std.string(play.noteStyle) : '';
 
 		// ---- time changes (bpm) ----
 		var changes:Array<Dynamic> = (meta.timeChanges != null) ? meta.timeChanges : [{t: 0, bpm: 100}];
@@ -299,11 +314,22 @@ class VSliceCompat
 		for (i in 0...sections.length)
 		{
 			while (fi < focusSorted.length && focusSorted[fi].t <= starts[i] + 1)
-			{
-				var v:Dynamic = focusSorted[fi].v;
-				curChar = Std.isOfType(v, Int) ? cast v : (v != null && v.char != null ? Std.int(v.char) : 0);
-				fi++;
-			}
+				{
+					var v:Dynamic = focusSorted[fi].v;
+					var focusValue:Dynamic = v;
+					if (v != null && !Std.isOfType(v, Int) && !Std.isOfType(v, Float) && !Std.isOfType(v, String))
+						focusValue = Reflect.field(v, 'char');
+					if (Std.isOfType(focusValue, Int) || Std.isOfType(focusValue, Float))
+						curChar = Std.int(focusValue);
+					else
+					{
+						var focusName:String = focusValue != null ? Std.string(focusValue).toLowerCase() : '';
+						var parsedFocus:Null<Int> = Std.parseInt(focusName);
+						if (parsedFocus != null) curChar = parsedFocus;
+						else curChar = switch (focusName) { case 'dad' | 'opponent': 1; case 'gf' | 'girlfriend': 2; default: 0; };
+					}
+					fi++;
+				}
 			sections[i].mustHitSection = (curChar != 1);
 			sections[i].gfSection = (curChar == 2);
 		}
@@ -311,17 +337,27 @@ class VSliceCompat
 		// ---- other events -> the closest Psych events ----
 		for (e in events)
 		{
-			switch (Std.string(e.e))
+			var sourceEvent:String = Std.string(e.e);
+			var eventValue:Dynamic = e.v != null ? e.v : {};
+			// Keep every V-Slice event available to Psych Lua/HScript through
+			// onVSliceEvent(name, JSON value, timestamp), even when there is no native mapping.
+			psychEvents.push([e.t, [['V-Slice Script Event', sourceEvent, Json.stringify(eventValue)]]]);
+
+			switch (sourceEvent)
 			{
+				case 'FocusCamera' | 'camBetter':
+					// FocusCamera is an official event; camBetter is Arcade Showdown's
+					// scripted camera event. Both need to run at their exact event time.
+					psychEvents.push([e.t, [['V-Slice Camera', sourceEvent, Json.stringify(eventValue)]]]);
 				case 'PlayAnimation':
-					var target:String = Std.string(e.v.target);
+					var target:String = eventValue.target != null ? Std.string(eventValue.target) : 'dad';
 					target = switch (target) { case 'bf' | 'boyfriend' | 'player': 'bf'; case 'gf' | 'girlfriend': 'gf'; default: 'dad'; };
-					psychEvents.push([e.t, [['Play Animation', Std.string(e.v.anim), target]]]);
+					psychEvents.push([e.t, [['Play Animation', eventValue.anim != null ? Std.string(eventValue.anim) : '', target]]]);
 				case 'SetCameraBop':
-					psychEvents.push([e.t, [['Set Camera Bop', Std.string(e.v.rate), Std.string(e.v.intensity)]]]);
+					psychEvents.push([e.t, [['Set Camera Bop', Std.string(eventValue.rate), Std.string(eventValue.intensity)]]]);
 				case 'ZoomCamera':
-					if (e.v.zoom != null)
-						psychEvents.push([e.t, [['Zoom Camera', Std.string(e.v.zoom), Std.string(e.v.mode)]]]);
+					if (eventValue.zoom != null)
+						psychEvents.push([e.t, [['Zoom Camera', Std.string(eventValue.zoom), Std.string(eventValue.mode)]]]);
 				default:
 			}
 		}
@@ -353,7 +389,10 @@ class VSliceCompat
 		if (play != null && play.stage != null)
 		{
 			var s:String = Std.string(play.stage);
-			stage = stageNames.exists(s) ? stageNames.get(s) : s;
+			// Keep the V-Slice id when its own stage JSON exists. Otherwise use the
+			// matching built-in Psych stage (mainStage -> stage, etc.).
+			stage = hasStageData(s)
+				? s : (stageNames.exists(s) ? stageNames.get(s) : s);
 		}
 
 		// audio of the variation:  Inst-erect.ogg  /  Voices-bf-erect.ogg
@@ -381,9 +420,10 @@ class VSliceCompat
 			speed: speed,
 			player1: player,
 			player2: opponent,
-			gfVersion: gf,
-			stage: stage,
-			format: 'v-slice'
+				gfVersion: gf,
+				stage: stage,
+				noteStyle: currentNoteStyleId,
+				format: 'v-slice'
 		};
 		return song;
 	}
@@ -471,49 +511,276 @@ class VSliceCompat
 
 	// ------------------------------------------------------------------ characters
 
-	static function imageExists(p:String):Bool
+	public static function hasStageData(stage:String):Bool
 	{
-		return Paths.fileExists('images/$p.png', openfl.utils.AssetType.IMAGE) || Paths.fileExists('images/$p/Animation.json', openfl.utils.AssetType.TEXT);
+		#if (sys && MODS_ALLOWED)
+		return FileSystem.exists(Paths.modFolders('data/stages/' + stage + '.json'));
+		#end
+		return false;
 	}
 
-	/** Finds the image of a V-Slice character; also fixes upper/lower case of folders and files (Android is case sensitive). */
-	public static function resolveImage(asset:String):String
+	/** Loads and converts data/stages/<id>.json when it uses the V-Slice schema. */
+	public static function loadStage(stage:String):Dynamic
 	{
-		if (imageExists(asset)) return asset;
 		#if (sys && MODS_ALLOWED)
-		var roots:Array<String> = [Paths.mods(Mods.currentModDirectory + '/images/'), Paths.mods('images/')];
-		var parts:Array<String> = asset.split('/');
-		for (root in roots)
+		var path:String = Paths.modFolders('data/stages/' + stage + '.json');
+		if (!FileSystem.exists(path)) return null;
+		try
 		{
-			var dir:String = root;
-			var fixed:Array<String> = [];
-			var ok:Bool = true;
-			for (i in 0...parts.length)
+			var raw:Dynamic = Json.parse(File.getContent(path));
+			if (raw == null) return null;
+			if (raw.props == null) raw.props = [];
+			if (raw.characters == null) raw.characters = {};
+
+			function characterValue(id:String, field:String, fallback:Dynamic):Dynamic
 			{
-				if (!FileSystem.exists(dir) || !FileSystem.isDirectory(dir)) { ok = false; break; }
-				var want:String = parts[i].toLowerCase();
-				var found:String = null;
-				for (entry in FileSystem.readDirectory(dir))
-				{
-					var name:String = (i == parts.length - 1 && entry.toLowerCase().endsWith('.png')) ? entry.substr(0, entry.length - 4) : entry;
-					if (name.toLowerCase() == want) { found = name; break; }
-				}
-				if (found == null) { ok = false; break; }
-				fixed.push(found);
-				dir += found + '/';
+				var character:Dynamic = Reflect.field(raw.characters, id);
+				if (character == null) return fallback;
+				var value:Dynamic = Reflect.field(character, field);
+				return value != null ? value : fallback;
 			}
-			if (ok)
+
+			function position(id:String, fallback:Array<Float>):Array<Float>
 			{
-				var result:String = fixed.join('/');
-				if (imageExists(result)) return result;
+				var value:Dynamic = characterValue(id, 'position', fallback);
+				return (value != null && value.length >= 2) ? [value[0], value[1]] : fallback;
 			}
+
+			function cameraOffset(id:String):Array<Float>
+			{
+				var value:Dynamic = characterValue(id, 'cameraOffsets', [0, 0]);
+				return (value != null && value.length >= 2) ? [value[0], value[1]] : [0, 0];
+			}
+
+			return {
+				directory: '',
+				defaultZoom: raw.cameraZoom != null ? raw.cameraZoom : 1.0,
+				isPixelStage: false,
+				stageUI: 'normal',
+				boyfriend: position('bf', [770, 100]),
+				girlfriend: position('gf', [400, 130]),
+				opponent: position('dad', [100, 100]),
+				hide_girlfriend: false,
+				camera_boyfriend: cameraOffset('bf'),
+				camera_opponent: cameraOffset('dad'),
+				camera_girlfriend: cameraOffset('gf'),
+				camera_speed: 1.0,
+				vSliceProps: raw.props,
+				vSliceCharacters: raw.characters
+			};
+		}
+		catch (e:Dynamic)
+		{
+			trace('V-Slice stage convert failed ($stage): ' + e);
 		}
 		#end
 		return null;
 	}
 
+	/** Loads the selected note-style countdown entry, following V-Slice fallback styles. */
+	public static function getCountdownData(step:String):Dynamic
+	{
+		if (currentNoteStyleId == null || currentNoteStyleId.length == 0) return null;
+		#if (sys && MODS_ALLOWED)
+		var cacheContext:String = imageContextKey();
+		#else
+		var cacheContext:String = '';
+		#end
+		var cacheKey:String = cacheContext + '|' + currentNoteStyleId + '|' + step.toLowerCase();
+		if (countdownDataCache.exists(cacheKey)) return countdownDataCache.get(cacheKey);
+		var styleId:String = currentNoteStyleId;
+		var result:Dynamic = null;
+		for (i in 0...8)
+		{
+			if (styleId == null || styleId.length == 0) break;
+			var text:String = Paths.getTextFromFile('data/notestyles/' + styleId + '.json');
+			if (text == null || text.length == 0) break;
+			try
+			{
+				var style:Dynamic = Json.parse(text);
+				var assets:Dynamic = style != null ? style.assets : null;
+				var countdown:Dynamic = assets != null ? Reflect.field(assets, 'countdown' + step) : null;
+				if (countdown != null)
+				{
+					if (result == null) result = Reflect.copy(countdown);
+					else
+					{
+						if (result.assetPath == null && countdown.assetPath != null) result.assetPath = countdown.assetPath;
+						if (result.scale == null && countdown.scale != null) result.scale = countdown.scale;
+						if (result.offsets == null && countdown.offsets != null) result.offsets = countdown.offsets;
+						if (result.isPixel == null && countdown.isPixel != null) result.isPixel = countdown.isPixel;
+						if (countdown.data != null)
+						{
+							if (result.data == null) result.data = Reflect.copy(countdown.data);
+							else if (result.data.audioPath == null && countdown.data.audioPath != null)
+								result.data.audioPath = countdown.data.audioPath;
+						}
+					}
+				}
+				styleId = style != null && style.fallback != null ? Std.string(style.fallback) : '';
+			}
+			catch (e:Dynamic)
+			{
+				trace('V-Slice note style parse failed ($styleId): ' + e);
+				break;
+			}
+		}
+		countdownDataCache.set(cacheKey, result);
+		return result;
+	}
+
+	public static function normalizeImagePath(asset:String):String
+	{
+		if (asset == null) return null;
+		var path:String = StringTools.replace(StringTools.trim(asset), '\\', '/');
+		if (path.toLowerCase().startsWith('shared:')) path = path.substr(7);
+		else if (path.toLowerCase().startsWith('default:')) path = path.substr(8);
+		while (path.startsWith('./')) path = path.substr(2);
+		while (path.startsWith('/')) path = path.substr(1);
+		for (prefix in ['assets/shared/images/', 'shared/images/', 'assets/images/', 'images/'])
+		{
+			if (path.toLowerCase().startsWith(prefix))
+			{
+				path = path.substr(prefix.length);
+				break;
+			}
+		}
+		if (path.toLowerCase().endsWith('.png')) path = path.substr(0, path.length - 4);
+		for (part in path.split('/')) if (part == '..') return null;
+		return path.length > 0 ? path : null;
+	}
+
+	/** Converts a V-Slice namespaced audioPath to the key expected by Paths.sound(). */
+	public static function normalizeSoundPath(asset:String):String
+	{
+		if (asset == null) return null;
+		var path:String = StringTools.replace(StringTools.trim(asset), '\\', '/');
+		if (path.toLowerCase().startsWith('shared:')) path = path.substr(7);
+		else if (path.toLowerCase().startsWith('default:')) path = path.substr(8);
+		while (path.startsWith('./')) path = path.substr(2);
+		while (path.startsWith('/')) path = path.substr(1);
+		for (prefix in ['assets/shared/sounds/', 'shared/sounds/', 'assets/sounds/', 'sounds/'])
+		{
+			if (path.toLowerCase().startsWith(prefix))
+			{
+				path = path.substr(prefix.length);
+				break;
+			}
+		}
+		if (path.toLowerCase().endsWith('.ogg')) path = path.substr(0, path.length - 4);
+		if (path.toLowerCase().endsWith('.mp3')) path = path.substr(0, path.length - 4);
+		for (part in path.split('/')) if (part == '..') return null;
+		return path.length > 0 ? path : null;
+	}
+
+	static function imageExists(p:String):Bool
+	{
+		return Paths.fileExists('images/$p.png', openfl.utils.AssetType.IMAGE) || Paths.fileExists('images/$p/Animation.json', openfl.utils.AssetType.TEXT);
+	}
+
+	#if (sys && MODS_ALLOWED)
+	static function imageContextKey():String
+	{
+		var current:String = Mods.currentModDirectory != null ? Mods.currentModDirectory : '';
+		var globalMods:Array<String> = Mods.getGlobalMods();
+		return current + '|' + (globalMods != null ? globalMods.join('|') : '');
+	}
+
+	static function cachedDirectoryEntries(dir:String):Map<String, String>
+	{
+		var entries:Map<String, String> = imageDirectoryCache.get(dir);
+		if (entries != null) return entries;
+		entries = new Map();
+		if (FileSystem.exists(dir) && FileSystem.isDirectory(dir))
+		{
+			for (entry in FileSystem.readDirectory(dir))
+			{
+				entries.set(entry.toLowerCase(), entry);
+				if (entry.toLowerCase().endsWith('.png'))
+				{
+					var base:String = entry.substr(0, entry.length - 4);
+					if (!entries.exists(base.toLowerCase())) entries.set(base.toLowerCase(), base);
+				}
+			}
+		}
+		imageDirectoryCache.set(dir, entries);
+		return entries;
+	}
+
+	static function findImageCase(root:String, relative:String):String
+	{
+		var parts:Array<String> = relative.split('/');
+		var dir:String = root;
+		var fixed:Array<String> = [];
+		for (i in 0...parts.length)
+		{
+			if (!FileSystem.exists(dir) || !FileSystem.isDirectory(dir)) return null;
+			var found:String = cachedDirectoryEntries(dir).get(parts[i].toLowerCase());
+			if (found == null) return null;
+			fixed.push(found);
+			dir += found + (i < parts.length - 1 ? '/' : '');
+		}
+		return fixed.join('/');
+	}
+	#end
+
+	/** Resolves a V-Slice image assetPath to a key relative to Psych's images/ API. */
+	public static function resolveImage(asset:String):String
+	{
+		var relative:String = normalizeImagePath(asset);
+		if (relative == null) return null;
+		#if (sys && MODS_ALLOWED)
+		var context:String = imageContextKey();
+		#else
+		var context:String = '';
+		#end
+		if (context != imageResolutionContext)
+		{
+			imageResolutionCache = new Map();
+			imageDirectoryCache = new Map();
+			imageResolutionContext = context;
+		}
+		var cacheKey:String = context + '|' + relative.toLowerCase();
+		if (imageResolutionCache.exists(cacheKey))
+		{
+			var cached:String = imageResolutionCache.get(cacheKey);
+			return cached != null && cached.length > 0 ? cached : null;
+		}
+		var resolved:String = imageExists(relative) ? relative : null;
+		#if (sys && MODS_ALLOWED)
+		if (resolved == null)
+		{
+			var roots:Array<String> = [];
+			var current:String = Mods.currentModDirectory;
+			if (current != null && current.length > 0)
+			{
+				roots.push(Paths.mods(current + '/images/'));
+				roots.push(Paths.mods(current + '/shared/images/'));
+			}
+			for (mod in Mods.getGlobalMods())
+			{
+				roots.push(Paths.mods(mod + '/images/'));
+				roots.push(Paths.mods(mod + '/shared/images/'));
+			}
+			roots.push(Paths.mods('images/'));
+			roots.push(Paths.mods('shared/images/'));
+			for (root in roots)
+			{
+				var result:String = findImageCase(root, relative);
+				if (result != null && imageExists(result))
+				{
+					resolved = result;
+					break;
+				}
+			}
+		}
+		#end
+		imageResolutionCache.set(cacheKey, resolved != null ? resolved : '');
+		return resolved;
+	}
+
 	/** V-Slice character json text -> Psych CharacterFile (as Dynamic). Returns null when it is not V-Slice. */
-	public static function convertCharacter(raw:Dynamic):Dynamic
+	public static function convertCharacter(raw:Dynamic, ?characterId:String):Dynamic
 	{
 		if (raw == null || raw.animations == null || raw.assetPath == null) return null; // Psych files use "image"
 		// make sure the image really exists. A missing / differently cased file made the
@@ -529,17 +796,29 @@ class VSliceCompat
 		for (a in (raw.animations : Array<Dynamic>))
 		{
 			var off:Array<Dynamic> = (a.offsets != null) ? a.offsets : [0, 0];
-			anims.push({
+			var animationAsset:Null<String> = null;
+			if (a.assetPath != null)
+			{
+				animationAsset = resolveImage(Std.string(a.assetPath));
+				if (animationAsset == null)
+				{
+					trace('V-Slice character animation image not found: ' + a.assetPath + ' (' + a.name + ')');
+					return null;
+				}
+			}
+			var converted:Dynamic = {
 				anim: a.name,
 				name: a.prefix,
 				fps: a.frameRate != null ? Std.int(a.frameRate) : 24,
 				loop: a.looped == true,
 				indices: a.frameIndices != null ? a.frameIndices : [],
 				offsets: [Std.int(off[0]), Std.int(off[1])]
-			});
+			};
+			if (animationAsset != null) converted.assetPath = animationAsset;
+			anims.push(converted);
 		}
 
-		var icon:String = 'face';
+		var icon:String = characterId != null && characterId.length > 0 ? characterId : 'face';
 		var pixel:Bool = (raw.isPixel == true);
 		if (raw.healthIcon != null && raw.healthIcon.id != null) icon = raw.healthIcon.id;
 
@@ -550,7 +829,10 @@ class VSliceCompat
 			animations: anims,
 			image: image,
 			scale: raw.scale != null ? raw.scale : 1,
-			sing_duration: raw.singTime != null ? (raw.singTime / 4) : 4,
+			_vSliceCharacter: true,
+			startingAnimation: raw.startingAnimation != null ? raw.startingAnimation : null,
+			danceEvery: raw.danceEvery != null ? raw.danceEvery : 1,
+			sing_duration: raw.singTime != null ? raw.singTime : 8,
 			healthicon: icon,
 			position: [charOffsets[0], charOffsets[1]],
 			camera_position: [camOffsets[0], camOffsets[1]],

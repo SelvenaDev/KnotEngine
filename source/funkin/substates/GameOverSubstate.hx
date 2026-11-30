@@ -5,6 +5,7 @@ import funkin.data.backend.WeekData;
 import funkin.data.objects.Character;
 import flixel.FlxObject;
 import flixel.FlxSubState;
+import funkin.states.stages.VSliceStage;
 
 import funkin.states.StoryMenuState;
 import funkin.states.FreeplayState;
@@ -40,6 +41,10 @@ class GameOverSubstate extends MusicBeatSubstate
 			if(_song.gameOverSound != null && _song.gameOverSound.trim().length > 0) deathSoundName = _song.gameOverSound;
 			if(_song.gameOverLoop != null && _song.gameOverLoop.trim().length > 0) loopSoundName = _song.gameOverLoop;
 			if(_song.gameOverEnd != null && _song.gameOverEnd.trim().length > 0) endSoundName = _song.gameOverEnd;
+			if (_song.format == 'v-slice' && (_song.gameOverSound == null || _song.gameOverSound.trim().length == 0) && _song.player1 != null
+				&& StringTools.contains(Std.string(_song.player1).toLowerCase(), 'kapi')
+				&& Paths.fileExists('sounds/gameplay/gameover/fnf_loss_sfx-kapi.ogg', openfl.utils.AssetType.SOUND))
+				deathSoundName = 'gameplay/gameover/fnf_loss_sfx-kapi';
 		}
 	}
 
@@ -54,9 +59,15 @@ class GameOverSubstate extends MusicBeatSubstate
 
 		Conductor.songPosition = 0;
 
-		boyfriend = new Character(PlayState.instance.boyfriend.getScreenPosition().x, PlayState.instance.boyfriend.getScreenPosition().y, characterName, true);
+		var gameOverCharacter:String = characterName;
+		var useVSlicePlayerCharacter:Bool = PlayState.SONG != null && PlayState.SONG.format == 'v-slice'
+			&& (PlayState.SONG.gameOverChar == null || PlayState.SONG.gameOverChar.trim().length == 0);
+		if (useVSlicePlayerCharacter)
+			gameOverCharacter = PlayState.instance.boyfriend.curCharacter;
+		boyfriend = new Character(PlayState.instance.boyfriend.getScreenPosition().x, PlayState.instance.boyfriend.getScreenPosition().y, gameOverCharacter, true);
 		boyfriend.x += boyfriend.positionArray[0] - PlayState.instance.boyfriend.positionArray[0];
 		boyfriend.y += boyfriend.positionArray[1] - PlayState.instance.boyfriend.positionArray[1];
+		if (useVSlicePlayerCharacter) VSliceStage.applyCharacterStageData(PlayState.instance, boyfriend, 'bf');
 		add(boyfriend);
 
 		FlxG.sound.play(Paths.sound(deathSoundName));
@@ -66,9 +77,22 @@ class GameOverSubstate extends MusicBeatSubstate
 		boyfriend.playAnim('firstDeath');
 
 		camFollow = new FlxObject(0, 0, 1, 1);
-		camFollow.setPosition(boyfriend.getGraphicMidpoint().x + boyfriend.cameraPosition[0], boyfriend.getGraphicMidpoint().y + boyfriend.cameraPosition[1]);
-		FlxG.camera.focusOn(new FlxPoint(FlxG.camera.scroll.x + (FlxG.camera.width / 2), FlxG.camera.scroll.y + (FlxG.camera.height / 2)));
+		// FlxSprite's graphic midpoint ignores draw offsets. V-Slice death animations
+		// (Arcade Showdown BF: [100, 493]) shift the visible pixels far from that point.
+		var deathMidpoint:FlxPoint = useVSlicePlayerCharacter ? boyfriend.getVSliceVisualMidpoint() : boyfriend.getGraphicMidpoint();
+		var cameraOffsetX:Float = useVSlicePlayerCharacter ? 0 : boyfriend.cameraPosition[0];
+		var cameraOffsetY:Float = useVSlicePlayerCharacter ? 0 : boyfriend.cameraPosition[1];
+		camFollow.setPosition(deathMidpoint.x + cameraOffsetX, deathMidpoint.y + cameraOffsetY);
+		deathMidpoint.put();
 		add(camFollow);
+		if (useVSlicePlayerCharacter)
+		{
+			FlxG.camera.focusOn(new FlxPoint(camFollow.x, camFollow.y));
+			FlxG.camera.follow(camFollow, LOCKON, 1);
+			moveCamera = true;
+		}
+		else
+			FlxG.camera.focusOn(new FlxPoint(FlxG.camera.scroll.x + (FlxG.camera.width / 2), FlxG.camera.scroll.y + (FlxG.camera.height / 2)));
 		
 		PlayState.instance.setOnScripts('inGameOver', true);
 		PlayState.instance.callOnScripts('onGameOverStart', []);

@@ -23,6 +23,13 @@ import funkin.data.backend.Mods;
 
 class Paths
 {
+	static var modDirectoryNameCache:Map<String, Map<String, String>> = new Map();
+
+	public static function clearModDirectoryNameCache():Void
+	{
+		modDirectoryNameCache = new Map();
+	}
+
 	inline public static var SOUND_EXT = #if web "mp3" #else "ogg" #end;
 	inline public static var VIDEO_EXT = "mp4";
 
@@ -364,6 +371,11 @@ class Paths
 		#if MODS_ALLOWED
 		if(!ignoreMods)
 		{
+			// V-Slice content stores images and atlas metadata under shared/images.
+			// Route the normal images/<asset> request through modFolders so both layouts work.
+			if (FileSystem.exists(modFolders(key)))
+				return true;
+
 			for(mod in Mods.getGlobalMods())
 				if (FileSystem.exists(mods('$mod/$key')))
 					return true;
@@ -564,38 +576,50 @@ class Paths
 
 	static public function modFolders(key:String) {
 		if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0) {
-			var fileToCheck:String = mods(Mods.currentModDirectory + '/' + key);
-			if(FileSystem.exists(fileToCheck)) {
-				return fileToCheck;
-			}
-			#if (linux || ios)
-			else
-				{
-					var newPath:String = findFile(key);
-					if (newPath != null)
-						return newPath;
-				}
-			#end
+			var fileToCheck:String = findModFile(Mods.currentModDirectory, key);
+			if(fileToCheck != null) return fileToCheck;
 		}
 
 		for(mod in Mods.getGlobalMods()){
-			var fileToCheck:String = mods(mod + '/' + key);
-			if(FileSystem.exists(fileToCheck))
-				return fileToCheck;
-			#if (linux || ios)
-			else
-			{
-				var newPath:String = findFile(key);
-				if (newPath != null)
-					return newPath;
-			}
-			#end
+			var fileToCheck:String = findModFile(mod, key);
+			if(fileToCheck != null) return fileToCheck;
 		}
 		return #if mobile Sys.getCwd() + #end 'mods/' + key;
 	}
+
+	static function findModFile(mod:String, key:String):String {
+		var prefix:String = (mod != null && mod.length > 0) ? mod + '/' : '';
+		var path:String = mods(prefix + key);
+		if(FileSystem.exists(path)) return path;
+
+			// V-Slice convention: shared assets live under shared/images and shared/sounds,
+			// while Psych callers request images/... or sounds/...
+			if(key.startsWith('images/')) {
+				path = mods(prefix + 'shared/' + key);
+				if(FileSystem.exists(path)) return path;
+			}
+			if(key.startsWith('sounds/')) {
+				path = mods(prefix + 'shared/' + key);
+				if(FileSystem.exists(path)) return path;
+			}
+
+		#if sys
+		var found:String = findFileInMod(mod, key);
+		if(found != null) return found;
+			if(key.startsWith('images/')) {
+				found = findFileInMod(mod, 'shared/' + key);
+				if(found != null) return found;
+			}
+			if(key.startsWith('sounds/')) {
+				found = findFileInMod(mod, 'shared/' + key);
+				if(found != null) return found;
+			}
+		#end
+		return null;
+	}
 	#end
 
-	#if (linux || ios)
+	#if sys
 	static function findFile(key:String):String {
 		var targetParts:Array<String> = key.replace('\\', '/').split('/');
 		if (targetParts.length == 0) return null;
@@ -620,6 +644,17 @@ class Paths
 		return searchDirs[0];
 	}
 
+	static function findFileInMod(mod:String, key:String):String {
+		var dir:String = mods((mod != null && mod.length > 0) ? mod : '');
+		for (part in key.replace('\\', '/').split('/')) {
+			if(part == '') continue;
+			var node:String = findNode(dir, part);
+			if(node == null) return null;
+			dir += '/' + node;
+		}
+		return dir;
+	}
+
 	static function findNodeInDirs(dirs:Array<String>, key:String):String {
 		for (dir in dirs) {
 			var node:String = findNode(dir, key);
@@ -632,15 +667,16 @@ class Paths
 
 	static function findNode(dir:String, key:String):String {
 		try {
-			var allFiles:Array<String> = Paths.readDirectory(dir);
-			var fileMap:Map<String, String> = new Map();
-
-			for (file in allFiles) {
-				fileMap.set(file.toLowerCase(), file);
+			if (!modDirectoryNameCache.exists(dir)) {
+				var fileMap:Map<String, String> = new Map();
+				for (file in Paths.readDirectory(dir)) {
+					fileMap.set(file.toLowerCase(), file);
+				}
+				modDirectoryNameCache.set(dir, fileMap);
 			}
-
-			return fileMap.get(key.toLowerCase());
+			return modDirectoryNameCache.get(dir).get(key.toLowerCase());
 		} catch (e:Dynamic) {
+			if (!modDirectoryNameCache.exists(dir)) modDirectoryNameCache.set(dir, new Map());
 			return null;
 		}
 	}

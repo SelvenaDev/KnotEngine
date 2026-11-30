@@ -29,9 +29,10 @@ typedef SwagSong =
 	@:optional var disableNoteRGB:Bool;
 
 	@:optional var arrowSkin:String;
-	@:optional var splashSkin:String;
+		@:optional var splashSkin:String;
+		@:optional var noteStyle:String;
 
-	@:optional var format:String;
+		@:optional var format:String;
 }
 
 class Song

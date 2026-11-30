@@ -6,6 +6,7 @@ import funkin.data.backend.WeekData;
 import funkin.data.backend.Song;
 import funkin.data.backend.Section;
 import funkin.data.backend.Rating;
+import funkin.data.backend.VSliceCompat;
 import mobile.data.backend.MobileData;
 
 import flixel.FlxBasic;
@@ -15,6 +16,8 @@ import flixel.addons.transition.FlxTransitionableState;
 import flixel.util.FlxSort;
 import flixel.util.FlxStringUtil;
 import flixel.util.FlxSave;
+import flixel.util.FlxSpriteUtil;
+import flixel.tweens.FlxTween;
 import flixel.input.keyboard.FlxKey;
 import flixel.animation.FlxAnimationController;
 import lime.utils.Assets;
@@ -134,6 +137,13 @@ class PlayState extends MusicBeatState
 
 	//event variables
 	private var isCameraOnForcedPos:Bool = false;
+	// Runtime state for V-Slice FocusCamera and Arcade Showdown's camBetter event.
+	private var vSliceCameraTarget:String = null;
+	private var vSliceCameraFollow:Bool = false;
+	private var vSliceCameraNoteFollow:Bool = false;
+	private var vSliceCameraNoteOffset:Float = 0;
+	private var vSliceCameraOffsetX:Float = 0;
+	private var vSliceCameraOffsetY:Float = 0;
 
 	public var boyfriendMap:Map<String, Character> = new Map<String, Character>();
 	public var dadMap:Map<String, Character> = new Map<String, Character>();
@@ -241,6 +251,10 @@ class PlayState extends MusicBeatState
 	public var guitarHeroSustains:Bool = false;
 	public var instakillOnMiss:Bool = false;
 	public var cpuControlled:Bool = false;
+	// Allows an opt-in mod to count CPU-controlled hits in score/rating totals.
+	public var botplayModScoreEnabled:Bool = false;
+	// Optional visual feedback enabled by the Psych port of the Botplay module.
+	public var botplayModTapRipple:Bool = false;
 	public var practiceMode:Bool = false;
 
 	public var botplaySine:Float = 0;
@@ -439,8 +453,12 @@ class PlayState extends MusicBeatState
 		dadGroup = new FlxSpriteGroup(DAD_X, DAD_Y);
 		gfGroup = new FlxSpriteGroup(GF_X, GF_Y);
 
-		switch (curStage)
+		if (stageData.vSliceProps != null)
+			new funkin.states.stages.VSliceStage();
+		else
 		{
+			switch (curStage)
+			{
 			case 'stage': new funkin.states.stages.StageWeek1(); //Week 1
 			case 'spooky': new funkin.states.stages.Spooky(); //Week 2
 			case 'philly': new funkin.states.stages.Philly(); //Week 3
@@ -450,6 +468,7 @@ class PlayState extends MusicBeatState
 			case 'school': new funkin.states.stages.School(); //Week 6 - Senpai, Roses
 			case 'schoolEvil': new funkin.states.stages.SchoolEvil(); //Week 6 - Thorns
 			case 'tank': new funkin.states.stages.Tank(); //Week 7 - Ugh, Guns, Stress
+			}
 		}
 
 		if(isPixelStage) {
@@ -1048,20 +1067,22 @@ class PlayState extends MusicBeatState
 			case 0:
 				if(!boyfriendMap.exists(newCharacter)) {
 					var newBoyfriend:Character = new Character(0, 0, newCharacter, true);
-					boyfriendMap.set(newCharacter, newBoyfriend);
-					boyfriendGroup.add(newBoyfriend);
-					startCharacterPos(newBoyfriend);
-					newBoyfriend.alpha = 0.00001;
+						boyfriendMap.set(newCharacter, newBoyfriend);
+						boyfriendGroup.add(newBoyfriend);
+						startCharacterPos(newBoyfriend);
+						funkin.states.stages.VSliceStage.applyCharacterStageData(this, newBoyfriend, 'bf');
+						newBoyfriend.alpha = 0.00001;
 					startCharacterScripts(newBoyfriend.curCharacter);
 				}
 
 			case 1:
 				if(!dadMap.exists(newCharacter)) {
 					var newDad:Character = new Character(0, 0, newCharacter);
-					dadMap.set(newCharacter, newDad);
-					dadGroup.add(newDad);
-					startCharacterPos(newDad, true);
-					newDad.alpha = 0.00001;
+						dadMap.set(newCharacter, newDad);
+						dadGroup.add(newDad);
+						startCharacterPos(newDad, true);
+						funkin.states.stages.VSliceStage.applyCharacterStageData(this, newDad, 'dad');
+						newDad.alpha = 0.00001;
 					startCharacterScripts(newDad.curCharacter);
 				}
 
@@ -1069,10 +1090,11 @@ class PlayState extends MusicBeatState
 				if(gf != null && !gfMap.exists(newCharacter)) {
 					var newGf:Character = new Character(0, 0, newCharacter);
 					newGf.scrollFactor.set(0.95, 0.95);
-					gfMap.set(newCharacter, newGf);
-					gfGroup.add(newGf);
-					startCharacterPos(newGf);
-					newGf.alpha = 0.00001;
+						gfMap.set(newCharacter, newGf);
+						gfGroup.add(newGf);
+						startCharacterPos(newGf);
+						funkin.states.stages.VSliceStage.applyCharacterStageData(this, newGf, 'gf');
+						newGf.alpha = 0.00001;
 					startCharacterScripts(newGf.curCharacter);
 				}
 		}
@@ -1319,6 +1341,8 @@ class PlayState extends MusicBeatState
 
 	function cacheCountdown()
 	{
+		if (SONG != null && SONG.format == 'v-slice' && SONG.noteStyle != null)
+			VSliceCompat.currentNoteStyleId = SONG.noteStyle;
 		var introAssets:Map<String, Array<String>> = new Map<String, Array<String>>();
 		var introImagesArray:Array<String> = switch(stageUI) {
 			case "pixel": ['${stageUI}UI/ready-pixel', '${stageUI}UI/set-pixel', '${stageUI}UI/date-pixel'];
@@ -1333,6 +1357,21 @@ class PlayState extends MusicBeatState
 		Paths.sound('intro2' + introSoundsSuffix);
 		Paths.sound('intro1' + introSoundsSuffix);
 		Paths.sound('introGo' + introSoundsSuffix);
+		for (step in ['Three', 'Two', 'One', 'Go'])
+		{
+			var data:Dynamic = VSliceCompat.getCountdownData(step);
+			if (data == null) continue;
+			if (data.assetPath != null)
+			{
+				var image:String = VSliceCompat.resolveImage(Std.string(data.assetPath));
+				if (image != null) Paths.image(image);
+			}
+			if (data.data != null && data.data.audioPath != null)
+			{
+				var audio:String = VSliceCompat.normalizeSoundPath(Std.string(data.data.audioPath));
+				if (audio != null) Paths.sound(audio);
+			}
+		}
 	}
 
 	public function startCountdown()
@@ -1407,19 +1446,22 @@ class PlayState extends MusicBeatState
 				switch (swagCounter)
 				{
 					case 0:
-						FlxG.sound.play(Paths.sound('intro3' + introSoundsSuffix), 0.6);
+						var three:Dynamic = VSliceCompat.getCountdownData('Three');
+						if (three != null && three.assetPath != null)
+							createVSliceCountdownSprite(three, null, antialias);
+						playCountdownSound('Three', 'intro3' + introSoundsSuffix);
 						tick = THREE;
 					case 1:
-						countdownReady = createCountdownSprite(introAlts[0], antialias);
-						FlxG.sound.play(Paths.sound('intro2' + introSoundsSuffix), 0.6);
+						countdownReady = createVSliceCountdownSprite(VSliceCompat.getCountdownData('Two'), introAlts[0], antialias);
+						playCountdownSound('Two', 'intro2' + introSoundsSuffix);
 						tick = TWO;
 					case 2:
-						countdownSet = createCountdownSprite(introAlts[1], antialias);
-						FlxG.sound.play(Paths.sound('intro1' + introSoundsSuffix), 0.6);
+						countdownSet = createVSliceCountdownSprite(VSliceCompat.getCountdownData('One'), introAlts[1], antialias);
+						playCountdownSound('One', 'intro1' + introSoundsSuffix);
 						tick = ONE;
 					case 3:
-						countdownGo = createCountdownSprite(introAlts[2], antialias);
-						FlxG.sound.play(Paths.sound('introGo' + introSoundsSuffix), 0.6);
+						countdownGo = createVSliceCountdownSprite(VSliceCompat.getCountdownData('Go'), introAlts[2], antialias);
+						playCountdownSound('Go', 'introGo' + introSoundsSuffix);
 						tick = GO;
 					case 4:
 						tick = START;
@@ -1445,18 +1487,63 @@ class PlayState extends MusicBeatState
 		return true;
 	}
 
-	inline private function createCountdownSprite(image:String, antialias:Bool):FlxSprite
+	function playCountdownSound(step:String, fallback:String):Void
+	{
+		var data:Dynamic = VSliceCompat.getCountdownData(step);
+		if (data != null && data.data != null && data.data.audioPath != null)
+		{
+			var key:String = VSliceCompat.normalizeSoundPath(Std.string(data.data.audioPath));
+			if (key != null)
+			{
+				var customSound = Paths.sound(key);
+				if (customSound != null)
+				{
+					FlxG.sound.play(customSound, 0.6);
+					return;
+				}
+			}
+		}
+		FlxG.sound.play(Paths.sound(fallback), 0.6);
+	}
+
+	function createVSliceCountdownSprite(data:Dynamic, fallbackImage:Null<String>, antialias:Bool):FlxSprite
+	{
+		if (data != null && data.assetPath != null)
+		{
+			var image:String = VSliceCompat.resolveImage(Std.string(data.assetPath));
+			if (image != null)
+			{
+				var smooth:Bool = data.isPixel == true ? false : ClientPrefs.data.antialiasing;
+				return createCountdownSprite(image, smooth, data);
+			}
+		}
+		if (fallbackImage == null) return null;
+		return createCountdownSprite(fallbackImage, antialias);
+	}
+
+	inline private function createCountdownSprite(image:String, antialias:Bool, ?countdownData:Dynamic):FlxSprite
 	{
 		var spr:FlxSprite = new FlxSprite().loadGraphic(Paths.image(image));
 		spr.cameras = [camHUD];
 		spr.scrollFactor.set();
 		spr.updateHitbox();
 
-		if (PlayState.isPixelStage)
+		if (countdownData != null && countdownData.scale != null)
+		{
+			var scale:Float = countdownData.scale;
+			spr.scale.set(scale, scale);
+			spr.updateHitbox();
+		}
+		else if (PlayState.isPixelStage)
 			spr.setGraphicSize(Std.int(spr.width * daPixelZoom));
 
 		spr.screenCenter();
 		spr.antialiasing = antialias;
+		if (countdownData != null && countdownData.offsets != null && countdownData.offsets.length >= 2)
+		{
+			spr.x += countdownData.offsets[0];
+			spr.y += countdownData.offsets[1];
+		}
 		insert(members.indexOf(noteGroup), spr);
 		FlxTween.tween(spr, {/*y: spr.y + 100,*/ alpha: 0}, Conductor.crochet / 1000, {
 			ease: FlxEase.cubeInOut,
@@ -2193,12 +2280,13 @@ class PlayState extends MusicBeatState
 			}
 		}
 		else FlxG.camera.followLerp = 0;
-		callOnScripts('onUpdate', [elapsed]);
+			callOnScripts('onUpdate', [elapsed]);
 
-		super.update(elapsed);
+			super.update(elapsed);
+			updateVSliceCameraFollow();
 
-		#if mobile
-		updateMobileStrums();
+			#if mobile
+			updateMobileStrums();
 		#end
 
 		setOnScripts('curDecStep', curDecStep);
@@ -2602,9 +2690,17 @@ class PlayState extends MusicBeatState
 		if(Math.isNaN(flValue1)) flValue1 = null;
 		if(Math.isNaN(flValue2)) flValue2 = null;
 
-		switch(eventName) {
-			case 'Hey!':
-				var value:Int = 2;
+			switch(eventName) {
+				case 'V-Slice Script Event':
+					// V-Slice chart events are also exposed to ordinary Psych scripts as
+					// onVSliceEvent(name, JSON value, timestamp).
+					callOnScripts('onVSliceEvent', [value1, value2, strumTime]);
+
+				case 'V-Slice Camera':
+					handleVSliceCameraEvent(value1, value2);
+
+				case 'Hey!':
+					var value:Int = 2;
 				switch(value1.toLowerCase().trim()) {
 					case 'bf' | 'boyfriend' | '0':
 						value = 0;
@@ -2891,11 +2987,134 @@ class PlayState extends MusicBeatState
 				}
 		}
 
-		stagesFunc(function(stage:BaseStage) stage.eventCalled(eventName, value1, value2, flValue1, flValue2, strumTime));
-		callOnScripts('onEvent', [eventName, value1, value2, strumTime]);
+			stagesFunc(function(stage:BaseStage) stage.eventCalled(eventName, value1, value2, flValue1, flValue2, strumTime));
+			callOnScripts('onEvent', [eventName, value1, value2, strumTime]);
+		}
+
+	private function handleVSliceCameraEvent(sourceEvent:String, jsonValue:String):Void
+	{
+		if (SONG == null || SONG.format != 'v-slice' || camFollow == null || camGame == null) return;
+
+		var payload:Dynamic = null;
+		try { payload = Json.parse(jsonValue); } catch (e:Dynamic) return;
+		if (payload == null) return;
+		if (sourceEvent == 'FocusCamera' && (Std.isOfType(payload, Int) || Std.isOfType(payload, Float) || Std.isOfType(payload, String)))
+			payload = {char: payload};
+
+		var rawChar:String = payload.char != null ? Std.string(payload.char).toLowerCase() : '';
+		var x:Float = payload.x != null ? Std.parseFloat(Std.string(payload.x)) : 0;
+		var y:Float = payload.y != null ? Std.parseFloat(Std.string(payload.y)) : 0;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
+		vSliceCameraTarget = null;
+		vSliceCameraFollow = false;
+		vSliceCameraNoteFollow = false;
+		vSliceCameraNoteOffset = 0;
+		vSliceCameraOffsetX = x;
+		vSliceCameraOffsetY = y;
+		camGame.targetOffset.set(0, 0);
+		isCameraOnForcedPos = true;
+		FlxG.camera.follow(camFollow, LOCKON, 0);
+
+		if (sourceEvent == 'camBetter')
+		{
+			rawChar = payload.char != null ? Std.string(payload.char).toLowerCase() : 'dad';
+			vSliceCameraFollow = payload.focused == true;
+			vSliceCameraNoteFollow = payload.noteFollow == true;
+			vSliceCameraNoteOffset = payload.noteOffset != null ? Std.parseFloat(Std.string(payload.noteOffset)) : 0;
+			if (Math.isNaN(vSliceCameraNoteOffset)) vSliceCameraNoteOffset = 0;
+			if (payload.xPos != null) vSliceCameraOffsetX = Std.parseFloat(Std.string(payload.xPos));
+			if (payload.yPos != null) vSliceCameraOffsetY = Std.parseFloat(Std.string(payload.yPos));
+			if (Math.isNaN(vSliceCameraOffsetX)) vSliceCameraOffsetX = 0;
+			if (Math.isNaN(vSliceCameraOffsetY)) vSliceCameraOffsetY = 0;
+
+			switch (rawChar)
+			{
+				case 'bf' | 'boyfriend' | 'player': vSliceCameraTarget = 'bf';
+				case 'gf' | 'girlfriend': vSliceCameraTarget = 'gf';
+				case 'other':
+					vSliceCameraTarget = 'other';
+					camFollow.setPosition(vSliceCameraOffsetX, vSliceCameraOffsetY);
+				default: vSliceCameraTarget = 'dad';
+			}
+			updateVSliceCameraFollow(true);
+		}
+		else // Official FocusCamera: 0=BF, 1=opponent, 2=GF; -1 means a world position.
+		{
+			var parsedCameraChar:Null<Int> = Std.parseInt(rawChar);
+			var cameraChar:Int = parsedCameraChar != null ? parsedCameraChar : -1;
+			switch (rawChar)
+			{
+				case 'bf' | 'boyfriend' | 'player': cameraChar = 0;
+				case 'dad' | 'opponent': cameraChar = 1;
+				case 'gf' | 'girlfriend': cameraChar = 2;
+			}
+			switch (cameraChar)
+			{
+				case 0: vSliceCameraTarget = 'bf';
+				case 1: vSliceCameraTarget = 'dad';
+				case 2: vSliceCameraTarget = 'gf';
+				default:
+					vSliceCameraTarget = 'other';
+					camFollow.setPosition(vSliceCameraOffsetX, vSliceCameraOffsetY);
+			}
+			vSliceCameraFollow = vSliceCameraTarget != 'other';
+			updateVSliceCameraFollow(true);
+		}
 	}
 
-	function moveCameraSection(?sec:Null<Int>):Void {
+	private function updateVSliceCameraFollow(force:Bool = false):Void
+	{
+		if (vSliceCameraTarget == null || vSliceCameraTarget == 'other'
+			|| camFollow == null || camGame == null || GameOverSubstate.instance != null) return;
+
+		var target:Character = switch (vSliceCameraTarget)
+		{
+			case 'bf': boyfriend;
+			case 'gf': gf;
+			default: dad;
+		};
+		if (target == null) return;
+
+		if (vSliceCameraFollow || force)
+		{
+			var stageOffset:Array<Float> = switch (vSliceCameraTarget)
+			{
+				case 'bf': boyfriendCameraOffset;
+				case 'gf': girlfriendCameraOffset;
+				default: opponentCameraOffset;
+			};
+			if (stageOffset == null) stageOffset = [0, 0];
+			var midpoint = target.getMidpoint();
+			camFollow.setPosition(midpoint.x + target.cameraPosition[0] + stageOffset[0] + vSliceCameraOffsetX,
+				midpoint.y + target.cameraPosition[1] + stageOffset[1] + vSliceCameraOffsetY);
+			midpoint.put();
+		}
+
+		if (vSliceCameraNoteFollow && target.getAnimationName().startsWith('idle'))
+			camGame.targetOffset.set(0, 0);
+	}
+
+	private function onVSliceCameraNoteHit(note:Note, playerSide:Bool):Void
+	{
+		if (!vSliceCameraNoteFollow || note == null || camGame == null) return;
+		if ((vSliceCameraTarget == 'bf' && !playerSide) || (vSliceCameraTarget == 'dad' && playerSide)) return;
+		if (vSliceCameraTarget != 'bf' && vSliceCameraTarget != 'dad') return;
+
+		var offsetX:Float = 0;
+		var offsetY:Float = 0;
+		switch (Std.int(Math.abs(note.noteData)) % 4)
+		{
+			case 0: offsetX = -vSliceCameraNoteOffset;
+			case 1: offsetY = vSliceCameraNoteOffset;
+			case 2: offsetY = -vSliceCameraNoteOffset;
+			case 3: offsetX = vSliceCameraNoteOffset;
+		}
+		camGame.targetOffset.set(offsetX, offsetY);
+	}
+
+		function moveCameraSection(?sec:Null<Int>):Void {
 		if(sec == null) sec = curSection;
 		if(sec < 0) sec = 0;
 
@@ -3149,6 +3368,7 @@ class PlayState extends MusicBeatState
 	private function popUpScore(note:Note = null):Void
 	{
 		var noteDiff:Float = Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset);
+		if (cpuControlled && botplayModScoreEnabled) noteDiff = 0; // Botplay mod: always Sick.
 		vocals.volume = 1;
 
 		if (!ClientPrefs.data.comboStacking && comboGroup.members.length > 0) {
@@ -3178,12 +3398,12 @@ class PlayState extends MusicBeatState
 		note.ratingMod = daRating.ratingMod;
 		if(!note.ratingDisabled) daRating.hits++;
 		note.rating = daRating.name;
-		score = daRating.score;
+		score = (cpuControlled && botplayModScoreEnabled) ? 500 : daRating.score;
 
 		if(daRating.noteSplash && !note.noteSplashData.disabled)
 			spawnNoteSplashOnNote(note);
 
-		if(!practiceMode && !cpuControlled) {
+		if(!practiceMode && (!cpuControlled || botplayModScoreEnabled)) {
 			songScore += score;
 			if(!note.ratingDisabled)
 			{
@@ -3731,6 +3951,7 @@ class PlayState extends MusicBeatState
 		if(opponentVocals.length <= 0) vocals.volume = 1;
 		strumPlayAnim(true, Std.int(Math.abs(note.noteData)), Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
 		note.hitByOpponent = true;
+		onVSliceCameraNoteHit(note, false);
 		if (note.isSustainNote && !note.noteSplashData.disabled)
 		{
 			var isSustainEnd:Bool = note.nextNote == null || !note.nextNote.isSustainNote;
@@ -3776,6 +3997,10 @@ class PlayState extends MusicBeatState
 			if(!note.isSustainNote) invalidateNote(note);
 			return;
 		}
+		onVSliceCameraNoteHit(note, true);
+
+		if (cpuControlled && botplayModScoreEnabled && botplayModTapRipple)
+			spawnBotplayTapRipple(note);
 
 		if(!note.noAnimation) {
 			var animToPlay:String = singAnimations[Std.int(Math.abs(Math.min(singAnimations.length-1, note.noteData)))];
@@ -3829,12 +4054,37 @@ class PlayState extends MusicBeatState
 		}
 		var gainHealth:Bool = true; // prevent health gain, *if* sustains are treated as a singular note
 		if (guitarHeroSustains && note.isSustainNote) gainHealth = false;
-		if (gainHealth) health += note.hitHealth * healthGain;
+		var hitHealth:Float = (cpuControlled && botplayModScoreEnabled) ? 0.023 : note.hitHealth;
+		if (gainHealth) health += hitHealth * healthGain;
 
 		var result:Dynamic = callOnLuas('goodNoteHit', [notes.members.indexOf(note), leData, leType, isSus]);
 		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('goodNoteHit', [note]);
 
 		if(!note.isSustainNote) invalidateNote(note);
+	}
+
+	function spawnBotplayTapRipple(note:Note):Void
+	{
+		if (note == null || playerStrums == null || camHUD == null) return;
+		var lane:Int = Std.int(Math.abs(note.noteData));
+		if (lane < 0 || lane >= playerStrums.members.length) return;
+		var strum:StrumNote = playerStrums.members[lane];
+		if (strum == null) return;
+
+		var radius:Int = 22;
+		var ripple:FlxSprite = new FlxSprite(strum.x + (strum.width * 0.5) - radius - 2, strum.y + (strum.height * 0.5) - radius - 2);
+		ripple.makeGraphic(radius * 2 + 4, radius * 2 + 4, FlxColor.TRANSPARENT);
+		FlxSpriteUtil.drawCircle(ripple, radius + 2, radius + 2, radius, 0xAA7E72FF);
+		ripple.scrollFactor.set(0, 0);
+		ripple.cameras = [camHUD];
+		ripple.alpha = 0.7;
+		add(ripple);
+		FlxTween.tween(ripple.scale, {x: 1.15, y: 1.15}, 0.18);
+		FlxTween.tween(ripple, {alpha: 0}, 0.18, {onComplete: function(_)
+		{
+			remove(ripple, true);
+			ripple.destroy();
+		}});
 	}
 
 	public function invalidateNote(note:Note):Void {

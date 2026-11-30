@@ -55,12 +55,14 @@ class CreditsState extends MusicBeatState
 			['Knot Engine Team'],
 			['Ali Alafandy', 'alafandy', 'Main Programmer and Head of Knot Engine', 'https://youtube.com/@alialafandy', '000080'],
 			['Ethantobot', 'ethantobot', 'Second Programmer of Knot Engine', 'https://youtube.com/@ethanpater548', '808000'],
+			['RamuneDev', 'ramune', 'Third Programmer and Help bug and error and Support V-slice mod of Knot Engine', 'https://youtube.com/@catnekodev', '401620'],
 			#if mobile
 			[''],
 			['Mobile Porting Team'],
 			['mcagabe19', 'lily', 'Head Porter of Psych Engine Mobile', 'https://www.youtube.com/@mcagabe19', 'FFE7C0'],
 			['Karim Akra', 'karim', 'Assistant Porter/Helper #1 of Psych Engine Mobile', 'https://youtube.com/@Karim0690', 'FFB4F0'],
 			['Moxie', 'moxie', 'Helper #2 of Psych Engine Mobile', 'https://twitter.com/moxie_specalist', 'F592C4'],
+			['RamuneDev', 'ramune', 'Help Mobile Bug And Support V-slice mod of Knot Engine', '401620'],
 			#end
 			[''],
 			['Psych Engine Team'],
