@@ -1,5 +1,6 @@
 package funkin.options;
 
+import funkin.data.backend.MenuSlide;
 import flixel.addons.display.FlxBackdrop;
 import flixel.addons.display.FlxGridOverlay;
 import flixel.addons.display.shapes.FlxShapeCircle;
@@ -226,13 +227,22 @@ class NotesSubState extends MusicBeatSubstate
 		NUMPADZERO => '0', NUMPADONE => '1', NUMPADTWO => '2', NUMPADTHREE => '3', NUMPADFOUR => '4', NUMPADFIVE => '5', NUMPADSIX => '6',
 		NUMPADSEVEN => '7', NUMPADEIGHT => '8', NUMPADNINE => '9', A => 'A', B => 'B', C => 'C', D => 'D', E => 'E', F => 'F'];
 
+	var leaving:Bool = false;
 	override function update(elapsed:Float) {
+		if (leaving) { super.update(elapsed); return; }
 		if (controls.BACK) {
+			leaving = true;
 			FlxG.mouse.visible = false;
 			FlxG.sound.play(Paths.sound('cancelMenu'));
 			ClientPrefs.saveSettings();
-                        controls.isInSubstate = false;
-			close();
+			var items:Array<FlxSprite> = [];
+			for (n in modeNotes.members) if (n != null) items.push(n);
+			for (n in myNotes.members) if (n != null) items.push(n);
+			MenuSlide.out(items, function()
+			{
+				controls.isInSubstate = false;
+				close();
+			});
 			return;
 		}
 

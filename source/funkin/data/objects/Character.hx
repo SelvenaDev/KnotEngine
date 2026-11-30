@@ -98,8 +98,23 @@ class Character extends FlxSprite
 				var characterPath:String = 'characters/$curCharacter.json';
 
 				var path:String = Paths.getPath(characterPath, TEXT, null, true);
+
+				// No Psych character file: try a V-Slice one (data/characters/<id>.json)
+				var vsliceChar:Dynamic = null;
 				#if MODS_ALLOWED
 				if (!FileSystem.exists(path))
+				{
+					var vsPath:String = Paths.modFolders('data/characters/$curCharacter.json');
+					if (FileSystem.exists(vsPath))
+					{
+						try vsliceChar = VSliceCompat.convertCharacter(Json.parse(File.getContent(vsPath)))
+						catch(e:Dynamic) trace('V-Slice character convert failed ($curCharacter): $e');
+					}
+				}
+				#end
+
+				#if MODS_ALLOWED
+				if (vsliceChar == null && !FileSystem.exists(path))
 				#else
 				if (!Assets.exists(path))
 				#end
@@ -112,7 +127,8 @@ class Character extends FlxSprite
 				try
 				{
 					#if MODS_ALLOWED
-					loadCharacterFile(Json.parse(File.getContent(path)));
+					if (vsliceChar != null) loadCharacterFile(vsliceChar);
+					else loadCharacterFile(Json.parse(File.getContent(path)));
 					#else
 					loadCharacterFile(Json.parse(Assets.getText(path)));
 					#end

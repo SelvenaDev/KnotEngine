@@ -202,18 +202,29 @@ class Paths
 		return file;
 	}
 
-	inline static public function voices(song:String, postfix:String = null):Any
+	static public function voices(song:String, postfix:String = null):Any
 	{
-		var songKey:String = '${formatToSongPath(song)}/Voices';
+		var id:String = VSliceCompat.audioId(song);
+		var songKey:String = '$id/Voices';
 		if(postfix != null) songKey += '-' + postfix;
 		//trace('songKey test: $songKey');
 		var voices = returnSound(null, songKey, 'songs');
+
+		// V-Slice names the files after the characters: Voices-bf.ogg / Voices-dad.ogg
+		if(voices == null && postfix != null)
+		{
+			for (name in VSliceCompat.voiceNames(postfix))
+			{
+				voices = returnSound(null, '$id/Voices-$name', 'songs');
+				if(voices != null) break;
+			}
+		}
 		return voices;
 	}
 
-	inline static public function inst(song:String):Any
+	static public function inst(song:String):Any
 	{
-		var songKey:String = '${formatToSongPath(song)}/Inst';
+		var songKey:String = '${VSliceCompat.audioId(song)}/Inst';
 		var inst = returnSound(null, songKey, 'songs');
 		return inst;
 	}

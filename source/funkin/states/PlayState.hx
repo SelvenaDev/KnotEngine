@@ -561,7 +561,7 @@ class PlayState extends MusicBeatState
 				}
 
 			case 'Forever Engine':
-				timeTxt.text = '- ' + SONG.song + [Difficulty.getString().toUpperCase()] + ' -';
+				timeTxt.text = foreverTimeText();
 		}
 
 		timeBar = new Bar(0, timeTxt.y + (timeTxt.height / 4), 'timeBar', function() return songPercent, 0, 1);
@@ -580,6 +580,16 @@ class PlayState extends MusicBeatState
 		{
 			timeTxt.size = 24;
 			timeTxt.y += 3;
+		}
+		else if(getTimeDisplayType() == 'Forever Engine')
+		{
+			// Forever Engine "center mark": only the title text (no bar), size 32,
+			// 10px from the top (40px from the bottom with downscroll), centered on the screen.
+			timeBar.visible = false;
+			timeTxt.size = 32;
+			timeTxt.fieldWidth = FlxG.width;
+			timeTxt.x = 0;
+			timeTxt.y = ClientPrefs.data.downScroll ? FlxG.height - 40 : 10;
 		}
 
 		var splash:NoteSplash = new NoteSplash(100, 100);
@@ -917,6 +927,12 @@ class PlayState extends MusicBeatState
 			default: engineName = 'Knot Engine';
 		}
 	}
+
+		// Forever Engine style title:  - SONG NAME [DIFFICULTY] -
+		private function foreverTimeText():String
+		{
+			return '- ' + SONG.song.replace('-', ' ') + ' [' + Difficulty.getString().toUpperCase() + '] -';
+		}
 
 		private function getTimeDisplayType():String
 		{
@@ -2254,7 +2270,8 @@ class PlayState extends MusicBeatState
 			var secondsTotal:Int = Math.floor(songCalc / 1000);
 			if(secondsTotal < 0) secondsTotal = 0;
 
-				if(getTimeDisplayType() != 'Song Name')
+			// 'Song Name' and 'Forever Engine' keep their static title; only the clock modes tick
+			if(getTimeDisplayType() != 'Song Name' && getTimeDisplayType() != 'Forever Engine')
 				timeTxt.text = FlxStringUtil.formatTime(secondsTotal, false);
 		}
 

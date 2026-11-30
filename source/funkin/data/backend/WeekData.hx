@@ -78,6 +78,7 @@ class WeekData {
 	{
 		weeksList = [];
 		weeksLoaded.clear();
+		VSliceCompat.rebuildIndex();
 		#if MODS_ALLOWED
 		var directories:Array<String> = [Paths.mods(), Paths.getSharedPath()];
 		var originalLength:Int = directories.length;
@@ -133,6 +134,29 @@ class WeekData {
 					if (!FileSystem.isDirectory(path) && file.endsWith('.json'))
 					{
 						addWeek(file.substr(0, file.length - 5), path, directories[i], i, originalLength);
+					}
+				}
+			}
+
+			// V-Slice levels: <mod>/data/levels/<id>.json
+			var levelsDir:String = directories[i] + 'data/levels/';
+			if(i >= originalLength && FileSystem.exists(levelsDir) && FileSystem.isDirectory(levelsDir))
+			{
+				for (file in Paths.readDirectory(levelsDir))
+				{
+					if(!file.endsWith('.json')) continue;
+					var weekId:String = file.substr(0, file.length - 5);
+					if(weeksLoaded.exists(weekId)) continue;
+
+					var level:Dynamic = VSliceCompat.readLevel(levelsDir + file, weekId);
+					if(level == null) continue;
+
+					var weekFile:WeekData = new WeekData(cast level, weekId);
+					weekFile.folder = directories[i].substring(Paths.mods().length, directories[i].length-1);
+					if(isStoryMode == null || (isStoryMode && !weekFile.hideStoryMode) || (!isStoryMode && !weekFile.hideFreeplay))
+					{
+						weeksLoaded.set(weekId, weekFile);
+						weeksList.push(weekId);
 					}
 				}
 			}

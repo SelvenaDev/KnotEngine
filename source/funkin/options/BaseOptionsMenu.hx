@@ -1,5 +1,6 @@
 package funkin.options;
 
+import funkin.data.backend.MenuSlide;
 import flixel.addons.display.FlxBackdrop;
 import flixel.addons.display.FlxGridOverlay;
 
@@ -17,6 +18,7 @@ import funkin.data.backend.InputFormatter;
 
 class BaseOptionsMenu extends MusicBeatSubstate
 {
+	var leaving:Bool = false;
 	private var curOption:Option = null;
 	private var curSelected:Int = 0;
 	private var optionsArray:Array<Option>;
@@ -168,13 +170,22 @@ class BaseOptionsMenu extends MusicBeatSubstate
 			changeSelection(1);
 		}
 
-		if (controls.BACK) {
-			FlxTransitionableState.skipNextTransOut = true;
-			FlxG.resetState();
+		if (controls.BACK && !leaving) {
+			leaving = true;
 			ClientPrefs.saveSettings();
-			close();
 			FlxG.sound.play(Paths.sound('cancelMenu'));
+
+			// slide the option list away first, then go back
+			var items:Array<FlxSprite> = [];
+			for (item in grpOptions.members) items.push(item);
+			MenuSlide.out(items, function()
+			{
+				FlxTransitionableState.skipNextTransOut = true;
+				FlxG.resetState();
+				close();
+			});
 		}
+		if (leaving) return; // super.update already ran above
 
 		if(nextAccept <= 0)
 		{

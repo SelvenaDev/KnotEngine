@@ -59,6 +59,7 @@ import funkin.data.backend.Conductor;
 import funkin.data.backend.BaseStage;
 import funkin.data.backend.Difficulty;
 import funkin.data.backend.Mods;
+import funkin.data.backend.VSliceCompat;
 
 import funkin.data.objects.Alphabet;
 import funkin.data.objects.BGSprite;

@@ -121,7 +121,17 @@ class Song
 				rawJson = File.getContent(path).trim();
 			else
 			#end
+			{
+				// No Psych chart: try a V-Slice song (data/songs/<id>/<id>-chart.json + -metadata.json)
+				var vsliceSong:SwagSong = Assets.exists(path) ? null : VSliceCompat.loadSong(jsonInput, folder);
+				if(vsliceSong != null)
+				{
+					if(jsonInput != 'events') StageData.loadDirectory(vsliceSong);
+					onLoadJson(vsliceSong);
+					return vsliceSong;
+				}
 				rawJson = Assets.getText(Paths.json(formattedFolder + '/' + formattedSong)).trim();
+			}
 		}
 
 		while (!rawJson.endsWith("}"))
