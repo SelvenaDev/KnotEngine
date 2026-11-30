@@ -140,6 +140,30 @@ class Mods
 				trace(e);
 			}
 		}
+
+		// V-Slice / Polymod mods have no pack.json: read _polymod_meta.json instead
+		var polyPath = Paths.mods(folder + '/_polymod_meta.json');
+		if(FileSystem.exists(polyPath)) {
+			try {
+				var meta:Dynamic = tjson.TJSON.parse(File.getContent(polyPath));
+				var desc:String = '[V-Slice] ' + (meta.description != null ? Std.string(meta.description) : 'No description provided.');
+				if(meta.contributors != null && Std.isOfType(meta.contributors, Array))
+				{
+					var names:Array<String> = [];
+					for (c in (meta.contributors : Array<Dynamic>)) if(c.name != null) names.push(Std.string(c.name));
+					if(names.length > 0) desc += '\nBy: ' + names.join(', ');
+				}
+				if(meta.mod_version != null) desc += '\nVersion: ' + Std.string(meta.mod_version);
+				return {
+					name: (meta.title != null ? Std.string(meta.title) : folder),
+					description: desc,
+					restart: false,
+					runsGlobally: false
+				};
+			} catch(e:Dynamic) {
+				trace(e);
+			}
+		}
 		#end
 		return null;
 	}

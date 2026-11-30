@@ -124,6 +124,8 @@ class Song
 			{
 				// No Psych chart: try a V-Slice song (data/songs/<id>/<id>-chart.json + -metadata.json)
 				var vsliceSong:SwagSong = Assets.exists(path) ? null : VSliceCompat.loadSong(jsonInput, folder);
+				if(vsliceSong == null && jsonInput != 'events')
+					VSliceCompat.resetVariation(); // a Psych song must not inherit "-erect" from the last song
 				if(vsliceSong != null)
 				{
 					if(jsonInput != 'events') StageData.loadDirectory(vsliceSong);

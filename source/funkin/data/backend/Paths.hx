@@ -211,21 +211,33 @@ class Paths
 		var voices = returnSound(null, songKey, 'songs');
 
 		// V-Slice names the files after the characters: Voices-bf.ogg / Voices-dad.ogg
+		// (and Voices-bf-erect.ogg for a variation)
 		if(voices == null && postfix != null)
 		{
 			for (name in VSliceCompat.voiceNames(postfix))
 			{
-				voices = returnSound(null, '$id/Voices-$name', 'songs');
+				if(VSliceCompat.voiceSuffix != '')
+					voices = returnSound(null, '$id/Voices-$name-' + VSliceCompat.voiceSuffix, 'songs');
+				if(voices == null)
+					voices = returnSound(null, '$id/Voices-$name', 'songs');
 				if(voices != null) break;
 			}
 		}
+		// plain Voices-erect.ogg
+		if(voices == null && postfix == null && VSliceCompat.voiceSuffix != '')
+			voices = returnSound(null, '$id/Voices-' + VSliceCompat.voiceSuffix, 'songs');
 		return voices;
 	}
 
 	static public function inst(song:String):Any
 	{
-		var songKey:String = '${VSliceCompat.audioId(song)}/Inst';
-		var inst = returnSound(null, songKey, 'songs');
+		var id:String = VSliceCompat.audioId(song);
+		var inst:Any = null;
+		// V-Slice variation (erect, ...): Inst-erect.ogg
+		if(VSliceCompat.instSuffix != '')
+			inst = returnSound(null, '$id/Inst-' + VSliceCompat.instSuffix, 'songs');
+		if(inst == null)
+			inst = returnSound(null, '$id/Inst', 'songs');
 		return inst;
 	}
 

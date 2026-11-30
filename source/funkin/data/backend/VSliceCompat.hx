@@ -27,6 +27,11 @@ typedef VSliceEntry =
 	var name:String;
 	var metaPath:String;
 	var chartPath:String;
+	var variations:Array<String>;
+	// difficulty -> variation it lives in ('' = the normal files), e.g. "nightmare" -> "erect"
+	var diffVar:Map<String, String>;
+	// every difficulty of the song, normal ones first, then the variation ones
+	var difficulties:Array<String>;
 }
 
 class VSliceCompat
@@ -36,6 +41,16 @@ class VSliceCompat
 	// vocal files of the last converted song:  ["player" => ["bf"], "opponent" => ["dad"]]
 	public static var playerVocals:Array<String> = [];
 	public static var opponentVocals:Array<String> = [];
+
+	// audio suffix of the last converted song: "erect" -> Inst-erect.ogg, Voices-bf-erect.ogg
+	public static var instSuffix:String = '';
+	public static var voiceSuffix:String = '';
+
+	public static function resetVariation():Void
+	{
+		instSuffix = '';
+		voiceSuffix = '';
+	}
 
 	// story menu title images of V-Slice levels:  weekId => "storymenu/titles/tutorial"
 	public static var titleAssets:Map<String, String> = new Map();
@@ -59,8 +74,10 @@ class VSliceCompat
 	{
 		index = new Map();
 		#if (sys && MODS_ALLOWED)
+		// '' = the global mods folder. Disabled mods are skipped, so switching a mod off in the
+		// Mods menu also removes its V-Slice songs.
 		var roots:Array<String> = [''];
-		for (m in Mods.getModDirectories()) roots.push(m + '/');
+		for (m in Mods.parseList().enabled) roots.push(m + '/');
 
 		for (root in roots)
 		{
@@ -85,12 +102,50 @@ class VSliceCompat
 
 				var entry:VSliceEntry = {
 					id: id, mod: (root.length > 0 ? root.substr(0, root.length - 1) : ''), dir: dir,
-					name: name, metaPath: meta, chartPath: chart
+					name: name, metaPath: meta, chartPath: chart,
+					variations: [], diffVar: new Map(), difficulties: []
 				};
+				scanVariations(entry);
 				index.set(Paths.formatToSongPath(id), entry);
 				var byName:String = Paths.formatToSongPath(name);
 				if (!index.exists(byName)) index.set(byName, entry);
 			}
+		}
+		#end
+	}
+
+	/** Reads the difficulty lists of the normal files and of every <id>-metadata-<variation>.json (erect, ...). */
+	static function scanVariations(entry:VSliceEntry):Void
+	{
+		#if sys
+		function addDiffs(metaFile:String, variation:String):Void
+		{
+			try
+			{
+				var m:Dynamic = Json.parse(File.getContent(metaFile));
+				if (m.playData == null || m.playData.difficulties == null) return;
+				for (d in (m.playData.difficulties : Array<String>))
+				{
+					var key:String = Paths.formatToSongPath(d);
+					if (entry.diffVar.exists(key)) continue;
+					entry.diffVar.set(key, variation);
+					entry.difficulties.push(key);
+				}
+			}
+			catch (e:Dynamic) {}
+		}
+
+		addDiffs(entry.metaPath, '');
+
+		var prefix:String = entry.id + '-metadata-';
+		for (file in FileSystem.readDirectory(entry.dir))
+		{
+			if (!file.startsWith(prefix) || !file.endsWith('.json')) continue;
+			var variation:String = file.substr(prefix.length, file.length - prefix.length - 5);
+			if (variation.length == 0) continue;
+			if (!FileSystem.exists(entry.dir + entry.id + '-chart-' + variation + '.json')) continue;
+			entry.variations.push(variation);
+			addDiffs(entry.dir + file, variation);
 		}
 		#end
 	}
@@ -122,6 +177,8 @@ class VSliceCompat
 	public static function loadSong(jsonInput:String, ?folder:String):SwagSong
 	{
 		#if (sys && MODS_ALLOWED)
+		// the separate events chart belongs to Psych songs only
+		if (jsonInput == 'events') return null;
 		var entry:VSliceEntry = find(folder != null ? folder : jsonInput);
 		if (entry == null) entry = find(jsonInput);
 		if (entry == null) return null;
@@ -141,7 +198,8 @@ class VSliceCompat
 
 		try
 		{
-			return convertSong(entry, diff);
+			var variation:String = entry.diffVar.exists(diff) ? entry.diffVar.get(diff) : '';
+			return convertSong(entry, diff, variation);
 		}
 		catch (e:Dynamic)
 		{
@@ -152,10 +210,13 @@ class VSliceCompat
 	}
 
 	#if sys
-	static function convertSong(entry:VSliceEntry, difficulty:String):SwagSong
+	static function convertSong(entry:VSliceEntry, difficulty:String, variation:String = ''):SwagSong
 	{
-		var meta:Dynamic = Json.parse(File.getContent(entry.metaPath));
-		var chart:Dynamic = Json.parse(File.getContent(entry.chartPath));
+		// erect / nightmare ... live in <id>-metadata-<variation>.json and <id>-chart-<variation>.json
+		var metaFile:String = variation == '' ? entry.metaPath : entry.dir + entry.id + '-metadata-' + variation + '.json';
+		var chartFile:String = variation == '' ? entry.chartPath : entry.dir + entry.id + '-chart-' + variation + '.json';
+		var meta:Dynamic = Json.parse(File.getContent(metaFile));
+		var chart:Dynamic = Json.parse(File.getContent(chartFile));
 
 		var play:Dynamic = meta.playData;
 		var chars:Dynamic = (play != null) ? play.characters : null;
@@ -295,6 +356,12 @@ class VSliceCompat
 			stage = stageNames.exists(s) ? stageNames.get(s) : s;
 		}
 
+		// audio of the variation:  Inst-erect.ogg  /  Voices-bf-erect.ogg
+		instSuffix = variation;
+		voiceSuffix = variation;
+		if (chars != null && chars.instrumental != null && Std.string(chars.instrumental).length > 0)
+			instSuffix = Std.string(chars.instrumental);
+
 		playerVocals = [];
 		opponentVocals = [];
 		if (chars != null)
@@ -365,10 +432,11 @@ class VSliceCompat
 						var m:Dynamic = Json.parse(File.getContent(e.metaPath));
 						if (m.playData != null && m.playData.characters != null && m.playData.characters.opponent != null)
 							icon = m.playData.characters.opponent;
-						if (difficulties == '' && m.playData != null && m.playData.difficulties != null)
+						if (difficulties == '' && e.difficulties.length > 0)
 						{
+							// normal + variation difficulties: Easy, Normal, Hard, Erect, Nightmare
 							var list:Array<String> = [];
-							for (d in (m.playData.difficulties : Array<String>))
+							for (d in e.difficulties)
 								list.push(d.charAt(0).toUpperCase() + d.substr(1));
 							difficulties = list.join(', ');
 						}
@@ -403,10 +471,60 @@ class VSliceCompat
 
 	// ------------------------------------------------------------------ characters
 
+	static function imageExists(p:String):Bool
+	{
+		return Paths.fileExists('images/$p.png', openfl.utils.AssetType.IMAGE) || Paths.fileExists('images/$p/Animation.json', openfl.utils.AssetType.TEXT);
+	}
+
+	/** Finds the image of a V-Slice character; also fixes upper/lower case of folders and files (Android is case sensitive). */
+	public static function resolveImage(asset:String):String
+	{
+		if (imageExists(asset)) return asset;
+		#if (sys && MODS_ALLOWED)
+		var roots:Array<String> = [Paths.mods(Mods.currentModDirectory + '/images/'), Paths.mods('images/')];
+		var parts:Array<String> = asset.split('/');
+		for (root in roots)
+		{
+			var dir:String = root;
+			var fixed:Array<String> = [];
+			var ok:Bool = true;
+			for (i in 0...parts.length)
+			{
+				if (!FileSystem.exists(dir) || !FileSystem.isDirectory(dir)) { ok = false; break; }
+				var want:String = parts[i].toLowerCase();
+				var found:String = null;
+				for (entry in FileSystem.readDirectory(dir))
+				{
+					var name:String = (i == parts.length - 1 && entry.toLowerCase().endsWith('.png')) ? entry.substr(0, entry.length - 4) : entry;
+					if (name.toLowerCase() == want) { found = name; break; }
+				}
+				if (found == null) { ok = false; break; }
+				fixed.push(found);
+				dir += found + '/';
+			}
+			if (ok)
+			{
+				var result:String = fixed.join('/');
+				if (imageExists(result)) return result;
+			}
+		}
+		#end
+		return null;
+	}
+
 	/** V-Slice character json text -> Psych CharacterFile (as Dynamic). Returns null when it is not V-Slice. */
 	public static function convertCharacter(raw:Dynamic):Dynamic
 	{
 		if (raw == null || raw.animations == null || raw.assetPath == null) return null; // Psych files use "image"
+		// make sure the image really exists. A missing / differently cased file made the
+		// character show Flixel's default (Haxe) icon.
+		var image:String = resolveImage(Std.string(raw.assetPath));
+		if (image == null)
+		{
+			trace('V-Slice character image not found: ' + raw.assetPath + '  (using the default character instead)');
+			return null;
+		}
+
 		var anims:Array<Dynamic> = [];
 		for (a in (raw.animations : Array<Dynamic>))
 		{
@@ -430,7 +548,7 @@ class VSliceCompat
 
 		return {
 			animations: anims,
-			image: Std.string(raw.assetPath),
+			image: image,
 			scale: raw.scale != null ? raw.scale : 1,
 			sing_duration: raw.singTime != null ? (raw.singTime / 4) : 4,
 			healthicon: icon,

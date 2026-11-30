@@ -761,7 +761,8 @@ class ModsMenuState extends MusicBeatState
 		modName.setScale(newScale, Math.min(newScale * 1.35, 0.8));
 		modName.y = modNameInitialY - (modName.height / 2);
 		modRestartText.visible = curMod.mustRestart;
-		modDesc.text = curMod.desc;
+		// ACTIVE / INACTIVE is shown for every mod (toggle with the on/off button)
+		modDesc.text = (modsList.disabled.contains(curMod.folder) ? '[INACTIVE]  ' : '[ACTIVE]  ') + curMod.desc;
 
 		for (button in buttons) if(button.focusChangeCallback != null) button.focusChangeCallback(button.onFocus);
 		settingsButton.enabled = (curMod.settings != null && curMod.settings.length > 0);
@@ -917,6 +918,7 @@ class ModItem extends FlxSpriteGroup
 
 		var isPixel = false;
 		var bmp = Paths.cacheBitmap(Paths.mods('$folder/pack.png'));
+		if(bmp == null) bmp = Paths.cacheBitmap(Paths.mods('$folder/_polymod_icon.png')); // V-Slice mod icon
 		if(bmp == null)
 		{
 			bmp = Paths.cacheBitmap(Paths.mods('$folder/pack-pixel.png'));
