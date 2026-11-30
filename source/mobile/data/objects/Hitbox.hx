@@ -60,6 +60,15 @@ class Hitbox extends MobileInputManager implements IMobileControls
 					0xFFF9393F));
 				add(buttonExtra2 = createHint(Std.int(FlxG.width / 2), offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4), 0xA6FF00));
 				add(buttonExtra = createHint(0, offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4), 0xFF0066FF));
+			case INVISIBLE:
+				add(buttonLeft = createHint(0, offsetSec, Std.int(FlxG.width / 4), Std.int(FlxG.height / 4) * 3, 0xFFC24B99));
+				add(buttonDown = createHint(FlxG.width / 4, offsetSec, Std.int(FlxG.width / 4), Std.int(FlxG.height / 4) * 3, 0xFF00FFFF));
+				add(buttonUp = createHint(FlxG.width / 2, offsetSec, Std.int(FlxG.width / 4), Std.int(FlxG.height / 4) * 3, 0xFF12FA05));
+				add(buttonRight = createHint((FlxG.width / 2) + (FlxG.width / 4), offsetSec, Std.int(FlxG.width / 4), Std.int(FlxG.height / 4) * 3,
+					0xFFF9393F));
+				// same two top areas as DOUBLE, but with nothing drawn
+				add(buttonExtra2 = createZone(Std.int(FlxG.width / 2), offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4)));
+				add(buttonExtra = createZone(0, offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4)));
 		}
 
 		for (button in Reflect.fields(this))
@@ -90,6 +99,20 @@ class Hitbox extends MobileInputManager implements IMobileControls
 			if (Std.isOfType(field, TouchButton))
 				Reflect.setField(this, fieldName, FlxDestroyUtil.destroy(field));
 		}
+	}
+
+	/** A touch area with no graphic at all: it only reacts to the finger. */
+	private function createZone(X:Float, Y:Float, Width:Int, Height:Int):TouchButton
+	{
+		var zone = new TouchButton(X, Y);
+		zone.makeGraphic(Width, Height, FlxColor.TRANSPARENT);
+		zone.label = new FlxSprite();
+		zone.label.makeGraphic(1, 1, FlxColor.TRANSPARENT);
+		zone.statusAlphas = [];
+		zone.statusIndicatorType = NONE;
+		zone.onDown.callback = () -> onButtonDown.dispatch(zone);
+		zone.onOut.callback = zone.onUp.callback = () -> onButtonUp.dispatch(zone);
+		return zone;
 	}
 
 	private function createHint(X:Float, Y:Float, Width:Int, Height:Int, Color:Int = 0xFFFFFF):TouchButton

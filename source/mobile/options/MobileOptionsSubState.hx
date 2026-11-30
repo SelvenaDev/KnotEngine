@@ -15,7 +15,7 @@ class MobileOptionsSubState extends BaseOptionsMenu
 	var externalPaths:Array<String> = StorageUtil.checkExternalPaths(true);
 	final lastStorageType:String = ClientPrefs.data.storageType;
 	#end
-	final exControlTypes:Array<String> = ["NONE", "SINGLE", "DOUBLE"];
+	final exControlTypes:Array<String> = ["NONE", "SINGLE", "DOUBLE", "INVISIBLE"];
 	final hintOptions:Array<String> = ["No Gradient", "No Gradient (Old)", "Gradient", "Hidden"];
 	var option:Option;
 

@@ -99,6 +99,11 @@ class TouchPad extends MobileInputManager implements IMobileControls
 				add(buttonExtra = createButton(0, FlxG.height - 137, 's', 0xFF0066FF));
 				add(buttonExtra2 = createButton(BASE_SCREEN_WIDTH - 132, FlxG.height - 137, 'g', 0xA6FF00));
 				setExtrasPos();
+			case INVISIBLE:
+				// Two big invisible zones in the middle of the screen (nothing is drawn).
+				// Reference layout is 1280x720: left zone x 31-619, right zone x 661-1249, y 179-455.
+				add(buttonExtra = createZone(31, 179, 588, 276, [MobileInputID.EXTRA_1]));
+				add(buttonExtra2 = createZone(661, 179, 588, 276, [MobileInputID.EXTRA_2]));
 			case NONE: // nothing
 		}
 
@@ -227,6 +232,29 @@ class TouchPad extends MobileInputManager implements IMobileControls
 		button.onDown.callback = () -> onButtonDown.dispatch(button);
 		button.onOut.callback = button.onUp.callback = () -> onButtonUp.dispatch(button);
 		return button;
+	}
+
+	/** A touch area with no graphic at all: it only reacts to the finger. */
+	private function createZone(X:Float, Y:Float, Width:Int, Height:Int, ?IDs:Array<MobileInputID>):TouchButton
+	{
+		var zone = new TouchButton(X, Y, IDs);
+		zone.makeGraphic(Width, Height, FlxColor.TRANSPARENT);
+		zone.label = new FlxSprite();
+		zone.label.makeGraphic(1, 1, FlxColor.TRANSPARENT);
+		zone.statusAlphas = [];
+		zone.statusIndicatorType = NONE;
+
+		zone.bounds.makeGraphic(Width, Height, FlxColor.TRANSPARENT);
+		zone.centerBounds();
+
+		zone.immovable = true;
+		zone.solid = zone.moves = false;
+		zone.tag = 'EXTRA';
+		zone.parentAlpha = zone.alpha;
+
+		zone.onDown.callback = () -> onButtonDown.dispatch(zone);
+		zone.onOut.callback = zone.onUp.callback = () -> onButtonUp.dispatch(zone);
+		return zone;
 	}
 
 	override function set_alpha(Value):Float

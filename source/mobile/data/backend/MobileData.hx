@@ -166,5 +166,7 @@ enum ExtraActions
 {
 	SINGLE;
 	DOUBLE;
+	// two big invisible tap areas (left / right of the screen) instead of visible buttons
+	INVISIBLE;
 	NONE;
 }

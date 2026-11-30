@@ -44,7 +44,8 @@ class MobileControlSelectSubState extends MusicBeatSubstate
 	public function new()
 	{
 		super();
-		if (ClientPrefs.data.extraButtons != 'NONE')
+		// invisible tap areas have a fixed position, nothing to move
+		if (ClientPrefs.data.extraButtons != 'NONE' && ClientPrefs.data.extraButtons != 'INVISIBLE')
 			options.push('Pad-Extra');
 
 		bg = new FlxBackdrop(FlxGridOverlay.createGrid(80, 80, 160, 160, true,
