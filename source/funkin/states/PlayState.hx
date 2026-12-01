@@ -1005,8 +1005,11 @@ class PlayState extends MusicBeatState
 				healthBar.setColors(0xFFFF0000, 0xFF66FF33);
 
 			case 'Icon Color':
-				healthBar.setColors(FlxColor.fromRGB(dad.healthColorArray[0], dad.healthColorArray[1], dad.healthColorArray[2]),
-					FlxColor.fromRGB(boyfriend.healthColorArray[0], boyfriend.healthColorArray[1], boyfriend.healthColorArray[2]));
+				// V-Slice characters carry no health bar color (the official game always uses red / green),
+				// so fall back to the base game colors for them instead of a gray placeholder.
+				var dadBarColor:FlxColor = dad.isVSliceCharacter ? 0xFFFF0000 : FlxColor.fromRGB(dad.healthColorArray[0], dad.healthColorArray[1], dad.healthColorArray[2]);
+				var bfBarColor:FlxColor = boyfriend.isVSliceCharacter ? 0xFF66FF33 : FlxColor.fromRGB(boyfriend.healthColorArray[0], boyfriend.healthColorArray[1], boyfriend.healthColorArray[2]);
+				healthBar.setColors(dadBarColor, bfBarColor);
 		}
 	}
 
