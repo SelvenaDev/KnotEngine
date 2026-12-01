@@ -16,11 +16,11 @@ import sys.io.File;
  *   data/levels/<id>.json                                 ->  Psych-style week (Story / Freeplay)
  *   data/characters/<id>.json                             ->  Psych-style character json
  *   songs/<id>/Inst.ogg, Voices-<char>.ogg                ->  found through Paths.inst / Paths.voices
- *
- * Psych files always win: V-Slice data is only used when the Psych file does not exist.
- * This converts chart data and selected runtime behaviors; it does not execute V-Slice's
- * class-based .hxc Song/Module/ScriptedSongEvent API. Unmapped chart events are preserved
- * for Psych scripts through the PlayState onVSliceEvent callback.
+	 *
+	 * Psych files always win: V-Slice data is only used when the Psych file does not exist.
+	 * Event/module .hxc classes under scripts/events use the SScript-based VSliceScriptRuntime;
+	 * unsupported V-Slice Song, Character, Stage and Dialogue class APIs are not loaded here.
+	 * Unmapped chart events remain available through Psych's onVSliceEvent callback.
  */
 typedef VSliceEntry =
 {

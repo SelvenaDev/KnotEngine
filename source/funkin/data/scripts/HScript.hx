@@ -48,7 +48,7 @@ class HScript extends SScript
 	#end
 
 	public var origin:String;
-	override public function new(?parent:Dynamic, ?file:String, ?varsToBring:Any = null)
+	override public function new(?parent:Dynamic, ?file:String, ?varsToBring:Any = null, ?originOverride:String = null)
 	{
 		if (file == null)
 			file = '';
@@ -70,14 +70,117 @@ class HScript extends SScript
 		{
 			this.origin = scriptFile;
 			#if MODS_ALLOWED
-			var myFolder:Array<String> = scriptFile.split('/');
-			if(myFolder[0] + '/' == Paths.mods() && (Mods.currentModDirectory == myFolder[1] || Mods.getGlobalMods().contains(myFolder[1]))) //is inside mods folder
-				this.modFolder = myFolder[1];
+				var myFolder:Array<String> = scriptFile.split('/');
+				if(myFolder[0] + '/' == Paths.mods() && (Mods.currentModDirectory == myFolder[1] || Mods.getGlobalMods().contains(myFolder[1]))) //is inside mods folder
+					this.modFolder = myFolder[1];
+				#end
+			}
+
+		if (originOverride != null && originOverride.length > 0)
+		{
+			this.origin = originOverride;
+			#if MODS_ALLOWED
+			var originFolder:Array<String> = originOverride.split('/');
+			if (originFolder[0] + '/' == Paths.mods() && (Mods.currentModDirectory == originFolder[1] || Mods.getGlobalMods().contains(originFolder[1])))
+				this.modFolder = originFolder[1];
 			#end
 		}
 
 		preset();
 		execute();
+	}
+
+	/** Invoke an SScript class method directly, preserving both its class and arguments. */
+	public function callClassFunction(functionName:String, args:Array<Dynamic>, className:String):Dynamic
+	{
+		var scriptClass:Dynamic = getScriptClass(className);
+		if (scriptClass == null) throw 'Script class $className is not loaded in $origin';
+		var callFunction:Dynamic = Reflect.field(scriptClass, 'callFunction');
+		var callArgs:Array<Dynamic> = args == null ? [] : args;
+		if (callFunction != null)
+			return Reflect.callMethod(scriptClass, callFunction, [functionName, callArgs]);
+		var scriptCall:Dynamic = Reflect.field(this, 'call');
+		if (scriptCall != null)
+			return Reflect.callMethod(this, scriptCall, [functionName, callArgs, className]);
+		throw 'Script class $className cannot invoke methods in $origin';
+	}
+
+	/** Read SScript class proxies reflectively to support Psych's older SScript type declarations. */
+	public function getScriptClass(className:String):Dynamic
+	{
+		var scriptClasses:Dynamic = getScriptClassMap();
+		if (scriptClasses != null)
+		{
+			var getMethod:Dynamic = Reflect.field(scriptClasses, 'get');
+			if (getMethod != null)
+			{
+				var found:Dynamic = Reflect.callMethod(scriptClasses, getMethod, [className]);
+				if (found != null) return found;
+			}
+			else
+			{
+				var found:Dynamic = Reflect.field(scriptClasses, className);
+				if (found != null) return found;
+			}
+		}
+
+		// Older Psych SScript builds may expose only the currently selected proxy,
+		// not a reflectable class map. Select the requested class before reading it.
+		try Reflect.setProperty(this, 'currentClass', className) catch (e:Dynamic) {}
+		var selectedClass:Dynamic = Reflect.getProperty(this, 'currentClass');
+		if (selectedClass != null && Std.string(selectedClass) == className)
+			return Reflect.getProperty(this, 'currentScriptClass');
+		return null;
+	}
+
+	public function getScriptClassNames():Array<String>
+	{
+		var names:Array<String> = [];
+		var scriptClasses:Dynamic = getScriptClassMap();
+		if (scriptClasses != null)
+		{
+			var keysMethod:Dynamic = Reflect.field(scriptClasses, 'keys');
+			if (keysMethod != null)
+			{
+				var iterator:Dynamic = Reflect.callMethod(scriptClasses, keysMethod, []);
+				var hasNext:Dynamic = Reflect.field(iterator, 'hasNext');
+				var next:Dynamic = Reflect.field(iterator, 'next');
+				if (hasNext != null && next != null)
+					while (Reflect.callMethod(iterator, hasNext, []))
+						names.push(Std.string(Reflect.callMethod(iterator, next, [])));
+			}
+			if (names.length == 0)
+				for (name in Reflect.fields(scriptClasses)) names.push(name);
+		}
+		// Reflection can expose only the selected class on some Psych-bundled SScript
+		// versions. Merge source declarations so multi-class .hxc files are complete.
+		var source:String = Reflect.field(this, 'script');
+		if (source != null && source.length > 0)
+		{
+			var classPattern:EReg = new EReg('(^|\\n)[ \\t]*(public[ \\t]+)?class[ \\t]+([A-Za-z_][A-Za-z0-9_]*)', '');
+			var offset:Int = 0;
+			while (offset < source.length && classPattern.matchSub(source, offset))
+			{
+				var className:String = classPattern.matched(3);
+				if (className != null && !names.contains(className)) names.push(className);
+				var position = classPattern.matchedPos();
+				offset = position.pos + position.len;
+			}
+		}
+		if (names.length == 0)
+		{
+			var currentClass:Dynamic = Reflect.getProperty(this, 'currentClass');
+			if (currentClass != null) names.push(Std.string(currentClass));
+		}
+		return names;
+	}
+
+	function getScriptClassMap():Dynamic
+	{
+		var scriptClasses:Dynamic = Reflect.getProperty(this, 'classes');
+		if (scriptClasses != null) return scriptClasses;
+		var scriptX:Dynamic = Reflect.field(this, 'scriptX');
+		return scriptX != null ? Reflect.getProperty(scriptX, 'classes') : null;
 	}
 
 	var varsToBring:Any = null;

@@ -634,11 +634,12 @@ class PlayState extends MusicBeatState
 		}
 		add(camFollow);
 
-		FlxG.camera.follow(camFollow, LOCKON, 0);
-		FlxG.camera.zoom = defaultCamZoom;
-		FlxG.camera.snapToTarget();
+			FlxG.camera.follow(camFollow, LOCKON, 0);
+			FlxG.camera.zoom = defaultCamZoom;
+			FlxG.camera.snapToTarget();
+			funkin.data.backend.VSliceScriptRuntime.load();
 
-		FlxG.worldBounds.set(0, 0, FlxG.width, FlxG.height);
+			FlxG.worldBounds.set(0, 0, FlxG.width, FlxG.height);
 		moveCameraSection();
 
 		healthBar = new Bar(0, FlxG.height * (
@@ -1406,17 +1407,20 @@ class PlayState extends MusicBeatState
 			startedCountdown = true;
 			Conductor.songPosition = -Conductor.crochet * 5;
 			setOnScripts('startedCountdown', true);
+			funkin.data.backend.VSliceScriptRuntime.onCountdownStart();
 			callOnScripts('onCountdownStarted', null);
 
 			var swagCounter:Int = 0;
 			if (startOnTime > 0) {
 				clearNotesBefore(startOnTime);
 				setSongTime(startOnTime - 350);
+				funkin.data.backend.VSliceScriptRuntime.onCountdownEnd();
 				return true;
 			}
 			else if (skipCountdown)
 			{
 				setSongTime(0);
+				funkin.data.backend.VSliceScriptRuntime.onCountdownEnd();
 				return true;
 			}
 			moveCameraSection();
@@ -1477,11 +1481,13 @@ class PlayState extends MusicBeatState
 					}
 				});
 
-				stagesFunc(function(stage:BaseStage) stage.countdownTick(tick, swagCounter));
-				callOnLuas('onCountdownTick', [swagCounter]);
-				callOnHScript('onCountdownTick', [tick, swagCounter]);
+					stagesFunc(function(stage:BaseStage) stage.countdownTick(tick, swagCounter));
+					callOnLuas('onCountdownTick', [swagCounter]);
+					callOnHScript('onCountdownTick', [tick, swagCounter]);
+					funkin.data.backend.VSliceScriptRuntime.onCountdownStep(swagCounter);
+					if (swagCounter == 4) funkin.data.backend.VSliceScriptRuntime.onCountdownEnd();
 
-				swagCounter += 1;
+					swagCounter += 1;
 			}, 5);
 		}
 		return true;
@@ -1791,9 +1797,10 @@ class PlayState extends MusicBeatState
 		// Updating Discord Rich Presence (with Time Left)
 		if(autoUpdateRPC) DiscordClient.changePresence(detailsText, SONG.song + " (" + storyDifficultyText + ")", iconP2.getCharacter(), true, songLength);
 		#end
-		setOnScripts('songLength', songLength);
-		callOnScripts('onSongStart');
-	}
+			setOnScripts('songLength', songLength);
+			callOnScripts('onSongStart');
+			funkin.data.backend.VSliceScriptRuntime.onSongStart();
+		}
 
 	var debugNum:Int = 0;
 	private var noteTypes:Array<String> = [];
@@ -1999,7 +2006,8 @@ class PlayState extends MusicBeatState
 
 		unspawnNotes.sort(sortByTime);
 		generatedMusic = true;
-	}
+		funkin.data.backend.VSliceScriptRuntime.onSongLoaded();
+		}
 
 	// called only once per different event (Used for precaching)
 	function eventPushed(event:EventNote) {
@@ -2201,6 +2209,7 @@ class PlayState extends MusicBeatState
 
 			paused = false;
 			callOnScripts('onResume');
+			funkin.data.backend.VSliceScriptRuntime.onResume();
 			resetRPC(startTimer != null && startTimer.finished);
 		}
 	}
@@ -2281,6 +2290,7 @@ class PlayState extends MusicBeatState
 		}
 		else FlxG.camera.followLerp = 0;
 			callOnScripts('onUpdate', [elapsed]);
+			funkin.data.backend.VSliceScriptRuntime.onUpdate(elapsed);
 
 			super.update(elapsed);
 			updateVSliceCameraFollow();
@@ -2392,6 +2402,7 @@ class PlayState extends MusicBeatState
 				var dunceNote:Note = unspawnNotes[0];
 				notes.insert(0, dunceNote);
 				dunceNote.spawned = true;
+				funkin.data.backend.VSliceScriptRuntime.onNoteIncoming(dunceNote);
 
 				callOnLuas('onSpawnNote', [notes.members.indexOf(dunceNote), dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
 				callOnHScript('onSpawnNote', [dunceNote]);
@@ -2571,11 +2582,12 @@ class PlayState extends MusicBeatState
 	function openPauseMenu()
 	{
 		FlxG.camera.followLerp = 0;
-		persistentUpdate = false;
-		persistentDraw = true;
-		paused = true;
+			persistentUpdate = false;
+			persistentDraw = true;
+			paused = true;
+			funkin.data.backend.VSliceScriptRuntime.onPause();
 
-		if(FlxG.sound.music != null) {
+			if(FlxG.sound.music != null) {
 			FlxG.sound.music.pause();
 			vocals.pause();
 			opponentVocals.pause();
@@ -2628,6 +2640,7 @@ class PlayState extends MusicBeatState
 	function doDeathCheck(?skipHealthCheck:Bool = false) {
 		if (((skipHealthCheck && instakillOnMiss) || health <= 0) && !practiceMode && !isDead)
 		{
+			funkin.data.backend.VSliceScriptRuntime.onGameOver();
 			var ret:Dynamic = callOnScripts('onGameOver', null, true);
 			if(ret != LuaUtils.Function_Stop) {
 				FlxG.animationTimeScale = 1;
@@ -2691,13 +2704,24 @@ class PlayState extends MusicBeatState
 		if(Math.isNaN(flValue2)) flValue2 = null;
 
 			switch(eventName) {
-				case 'V-Slice Script Event':
-					// V-Slice chart events are also exposed to ordinary Psych scripts as
-					// onVSliceEvent(name, JSON value, timestamp).
-					callOnScripts('onVSliceEvent', [value1, value2, strumTime]);
+					case 'V-Slice Script Event':
+						var handled:Bool = funkin.data.backend.VSliceScriptRuntime.dispatchSongEvent(value1, value2, strumTime);
+						if (handled && value1 == 'camBetter')
+						{
+							vSliceCameraTarget = null;
+							vSliceCameraFollow = false;
+							vSliceCameraNoteFollow = false;
+							vSliceCameraNoteOffset = 0;
+							vSliceCameraOffsetX = 0;
+							vSliceCameraOffsetY = 0;
+						}
+						// V-Slice chart events are also exposed to ordinary Psych scripts as
+						// onVSliceEvent(name, JSON value, timestamp).
+						callOnScripts('onVSliceEvent', [value1, value2, strumTime]);
 
-				case 'V-Slice Camera':
-					handleVSliceCameraEvent(value1, value2);
+					case 'V-Slice Camera':
+						if (!funkin.data.backend.VSliceScriptRuntime.hasEvent(value1))
+							handleVSliceCameraEvent(value1, value2);
 
 				case 'Hey!':
 					var value:Int = 2;
@@ -3251,6 +3275,7 @@ class PlayState extends MusicBeatState
 		checkForAchievement([weekNoMiss, 'ur_bad', 'ur_good', 'hype', 'two_keys', 'toastie' #if BASE_GAME_FILES ,'debugger' #end]);
 		#end
 
+		funkin.data.backend.VSliceScriptRuntime.onSongEnd();
 		var ret:Dynamic = callOnScripts('onEndSong', null, true);
 		if(ret != LuaUtils.Function_Stop && !transitioning)
 		{
@@ -3816,8 +3841,9 @@ class PlayState extends MusicBeatState
 					keyReleased(i);
 	}
 
-	function noteMiss(daNote:Note):Void { //You didn't hit the key and let it go offscreen, also used by Hurt Notes
-		//Dupe note remove
+		function noteMiss(daNote:Note):Void { //You didn't hit the key and let it go offscreen, also used by Hurt Notes
+			funkin.data.backend.VSliceScriptRuntime.onNoteMiss(daNote);
+			//Dupe note remove
 		notes.forEachAlive(function(note:Note) {
 			if (daNote != note && daNote.mustPress && daNote.noteData == note.noteData && daNote.isSustainNote == note.isSustainNote && Math.abs(daNote.strumTime - note.strumTime) < 1)
 				invalidateNote(note);
@@ -3828,11 +3854,12 @@ class PlayState extends MusicBeatState
 		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('noteMiss', [daNote]);
 	}
 
-	function noteMissPress(direction:Int = 1):Void //You pressed a key when there was no notes to press for this key
-	{
-		if(ClientPrefs.data.ghostTapping) return; //fuck it
+		function noteMissPress(direction:Int = 1):Void //You pressed a key when there was no notes to press for this key
+		{
+			if(ClientPrefs.data.ghostTapping) return; //fuck it
 
-		noteMissCommon(direction);
+			funkin.data.backend.VSliceScriptRuntime.onNoteGhostMiss(direction);
+			noteMissCommon(direction);
 		FlxG.sound.play(Paths.soundRandom('missnote', 1, 3), FlxG.random.float(0.1, 0.2));
 		callOnScripts('noteMissPress', [direction]);
 	}
@@ -3918,10 +3945,11 @@ class PlayState extends MusicBeatState
 		vocals.volume = 0;
 	}
 
-	function opponentNoteHit(note:Note):Void
-	{
-		var result:Dynamic = callOnLuas('opponentNoteHitPre', [notes.members.indexOf(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
-		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('opponentNoteHitPre', [note]);
+		function opponentNoteHit(note:Note):Void
+		{
+			funkin.data.backend.VSliceScriptRuntime.onNoteHit(note, false);
+			var result:Dynamic = callOnLuas('opponentNoteHitPre', [notes.members.indexOf(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
+			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('opponentNoteHitPre', [note]);
 
 		if (songName != 'tutorial')
 			camZooming = true;
@@ -3964,12 +3992,13 @@ class PlayState extends MusicBeatState
 		if (!note.isSustainNote) invalidateNote(note);
 	}
 
-	public function goodNoteHit(note:Note):Void
-	{
-		if(note.wasGoodHit) return;
-		if(cpuControlled && note.ignoreNote) return;
+		public function goodNoteHit(note:Note):Void
+		{
+			if(note.wasGoodHit) return;
+			if(cpuControlled && note.ignoreNote) return;
+			funkin.data.backend.VSliceScriptRuntime.onNoteHit(note, true);
 
-		var isSus:Bool = note.isSustainNote; //GET OUT OF MY HEAD, GET OUT OF MY HEAD, GET OUT OF MY HEAD
+			var isSus:Bool = note.isSustainNote; //GET OUT OF MY HEAD, GET OUT OF MY HEAD, GET OUT OF MY HEAD
 		var leData:Int = Math.round(Math.abs(note.noteData));
 		var leType:String = note.noteType;
 
@@ -4121,7 +4150,8 @@ class PlayState extends MusicBeatState
 		grpNoteSplashes.add(splash);
 	}
 
-	override function destroy() {
+		override function destroy() {
+		funkin.data.backend.VSliceScriptRuntime.destroy();
 		#if LUA_ALLOWED
 		for (lua in luaArray)
 		{
@@ -4211,6 +4241,7 @@ class PlayState extends MusicBeatState
 
 		setOnScripts('curStep', curStep);
 		callOnScripts('onStepHit');
+		funkin.data.backend.VSliceScriptRuntime.onStepHit(curStep);
 	}
 
 	var lastBeatHit:Int = -1;
@@ -4249,6 +4280,7 @@ class PlayState extends MusicBeatState
 
 		setOnScripts('curBeat', curBeat);
 		callOnScripts('onBeatHit');
+		funkin.data.backend.VSliceScriptRuntime.onBeatHit(curBeat);
 	}
 
 	public function characterBopper(beat:Int):Void
