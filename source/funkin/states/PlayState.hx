@@ -2700,6 +2700,31 @@ class PlayState extends MusicBeatState
 		}
 	}
 
+	var cameraSmoothlyTween:FlxTween = null;
+
+	/** 'Counter Down' event: shows ready / set / go, one beat apart, each fading out over one beat. */
+	function counterDownStep(step:Int):Void
+	{
+		var beatLength:Float = Conductor.crochet / 1000;
+		new FlxTimer().start(beatLength, function(tmr:FlxTimer)
+		{
+			var image:String = (step == 0) ? 'ready' : ((step == 1) ? 'set' : 'go');
+			var spr:FlxSprite = new FlxSprite(step == 2 ? 361 : 289, step == 2 ? 145 : 199).loadGraphic(Paths.image(image));
+			spr.cameras = [camHUD];
+			spr.scrollFactor.set();
+			add(spr);
+			FlxTween.tween(spr, {alpha: 0}, beatLength, {
+				ease: FlxEase.cubeInOut,
+				onComplete: function(twn:FlxTween)
+				{
+					remove(spr);
+					spr.destroy();
+				}
+			});
+			if(step < 2) counterDownStep(step + 1);
+		});
+	}
+
 	public function triggerEvent(eventName:String, value1:String, value2:String, strumTime:Float) {
 		var flValue1:Null<Float> = Std.parseFloat(value1);
 		var flValue2:Null<Float> = Std.parseFloat(value2);
@@ -2766,6 +2791,29 @@ class PlayState extends MusicBeatState
 					FlxG.camera.zoom += flValue1;
 					camHUD.zoom += flValue2;
 				}
+
+			case 'Camera Zoom':
+				if(flValue1 != null) defaultCamZoom = flValue1;
+
+			case 'Camera Smoothly':
+				if(flValue1 != null)
+				{
+					if(cameraSmoothlyTween != null) cameraSmoothlyTween.cancel();
+					if(flValue2 == null)
+						defaultCamZoom = flValue1;
+					else
+						cameraSmoothlyTween = FlxTween.tween(camGame, {zoom: flValue1}, flValue2, {
+							ease: FlxEase.sineInOut,
+							onComplete: function(twn:FlxTween)
+							{
+								defaultCamZoom = camGame.zoom;
+								cameraSmoothlyTween = null;
+							}
+						});
+				}
+
+			case 'Counter Down':
+				counterDownStep(0);
 
 			case 'Play Animation':
 				//trace('Anim to play: ' + value1);
