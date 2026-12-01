@@ -55,6 +55,8 @@ class VSliceStageFacade
 	public function new(state:funkin.states.PlayState) this.state = state;
 
 	public function getBoyfriend():VSliceCharacterFacade return state != null && state.boyfriend != null ? new VSliceCharacterFacade(state, state.boyfriend, 'bf') : null;
+	public function getDad():VSliceCharacterFacade return getOpponent();
+	public function getPlayer():VSliceCharacterFacade return getBoyfriend();
 	public function getOpponent():VSliceCharacterFacade return state != null && state.dad != null ? new VSliceCharacterFacade(state, state.dad, 'dad') : null;
 	public function getGirlfriend():VSliceCharacterFacade return state != null && state.gf != null ? new VSliceCharacterFacade(state, state.gf, 'gf') : null;
 }
