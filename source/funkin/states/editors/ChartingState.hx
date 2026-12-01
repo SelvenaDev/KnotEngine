@@ -82,7 +82,10 @@ class ChartingState extends MusicBeatState
 		['Change Scroll Speed', "Value 1: Scroll Speed Multiplier (1 is default)\nValue 2: Time it takes to change fully in seconds."],
 		['Set Property', "Value 1: Variable name\nValue 2: New value"],
 		['Play Sound', "Value 1: Sound file name\nValue 2: Volume (Default: 1), ranges from 0 to 1"],
-		['Subtitles', "Make sure subtitles option: true,\n\nValue 1: Your words (Leave it blank to disable)\n\nValue 2: Color by\n		Character (Dad, BF or GF)\n		Hex (Default: FFFFFF), Leave it blank\n		to color automatic"]
+		['Subtitles', "Make sure subtitles option: true,\n\nValue 1: Your words (Leave it blank to disable)\n\nValue 2: Color by\n		Character (Dad, BF or GF)\n		Hex (Default: FFFFFF), Leave it blank\n		to color automatic"],
+		['Camera Zoom', "Sets the camera zoom.\nValue 1: Zoom distance.\nValue 2: Nothing."],
+		['Camera Smoothly', "Value 1: Zoom.\nValue 2: Time in seconds to reach it.\nLeave Value 2 blank to set the zoom right away."],
+		['Counter Down', "Shows ready, set and go,\none beat apart.\nValue 1: Nothing.\nValue 2: Nothing."]
 	];
 
 	var _file:FileReference;
