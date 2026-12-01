@@ -40,28 +40,40 @@ class VSliceScriptRuntime
 		reset();
 			#if (sys && MODS_ALLOWED)
 		var visited:Map<String, Bool> = new Map<String, Bool>();
-		for (scriptDirectory in ['scripts/events/', 'scripts/modules/'])
-		{
-			var scriptFolders:Array<String> = Mods.directoriesWithFile(Paths.getSharedPath(), scriptDirectory);
-			for (folder in scriptFolders)
-			{
-				if (!FileSystem.exists(folder) || !FileSystem.isDirectory(folder)) continue;
-				for (file in FileSystem.readDirectory(folder))
-				{
-					if (!file.toLowerCase().endsWith('.hxc')) continue;
-					var path:String = folder + file;
-					if (visited.exists(path)) continue;
-					visited.set(path, true);
-					loadFile(path);
-				}
-			}
-		}
+		// V-Slice loads every .hxc below scripts/ (events, modules, songs, stages, characters, any sub folder),
+		// so walk the whole tree instead of only scripts/events and scripts/modules.
+		var scriptFolders:Array<String> = Mods.directoriesWithFile(Paths.getSharedPath(), 'scripts/');
+		for (folder in scriptFolders)
+			loadDirectory(folder, visited);
 			#end
 			dispatchCallbacks('onCreate', [{type: 'CREATE'}]);
 		#end
 	}
 
 	#if HSCRIPT_ALLOWED
+	static function loadDirectory(folder:String, visited:Map<String, Bool>):Void
+	{
+		#if sys
+		if (!FileSystem.exists(folder) || !FileSystem.isDirectory(folder)) return;
+		if (!StringTools.endsWith(folder, '/')) folder += '/';
+		var entries:Array<String> = FileSystem.readDirectory(folder);
+		entries.sort(function(a:String, b:String):Int return a < b ? -1 : (a > b ? 1 : 0));
+		for (entry in entries)
+		{
+			var path:String = folder + entry;
+			if (FileSystem.isDirectory(path))
+			{
+				loadDirectory(path, visited);
+				continue;
+			}
+			if (!entry.toLowerCase().endsWith('.hxc')) continue;
+			if (visited.exists(path)) continue;
+			visited.set(path, true);
+			loadFile(path);
+		}
+		#end
+	}
+
 	static function loadFile(path:String):Void
 	{
 		#if sys
