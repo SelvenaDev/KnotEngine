@@ -164,6 +164,9 @@ class LoadingState extends MusicBeatState
 		Paths.setCurrentLevel(directory);
 		trace('Setting asset folder to ' + directory);
 
+		// Web build: every asset lives in one default library (no 'songs'/'week_assets'
+		// lazy libraries), so the library-based loading screen is skipped.
+		#if !WEB_FLAT_ASSETS
 		if(ClientPrefs.data.loadingScreen == true) {
 			//#if NO_PRELOAD_ALL
 			var loaded:Bool = false;
@@ -175,6 +178,8 @@ class LoadingState extends MusicBeatState
 				return new LoadingState(target, stopMusic, directory);
 			//#end
 		}
+
+		#end
 
 		if (stopMusic && FlxG.sound.music != null)
 			FlxG.sound.music.stop();
