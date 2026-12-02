@@ -30,6 +30,8 @@ jobs:
           haxelib install openfl 9.3.3
           haxelib install flixel 5.9.0
           haxelib install flixel-addons 3.2.3
+          haxelib install flixel-ui
+          haxelib install tjson
           haxelib git flxanimate https://github.com/Dot-Stuff/flxanimate
           haxelib run lime setup -y
 
