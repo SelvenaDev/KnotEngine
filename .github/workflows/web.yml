@@ -36,7 +36,11 @@ jobs:
       - name: Convert ogg to mp3
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
-          bash tools/convert_audio.sh
+          test -d assets || { echo "assets/ フォルダがリポジトリにありません"; exit 1; }
+          find assets -type f -name '*.ogg' | while read -r f; do
+            out="${f%.ogg}.mp3"
+            [ -f "$out" ] || ffmpeg -loglevel error -y -i "$f" -codec:a libmp3lame -q:a 4 "$out"
+          done
 
       - name: Build HTML5
         run: lime build html5 -final
