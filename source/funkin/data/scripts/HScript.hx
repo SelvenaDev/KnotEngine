@@ -648,4 +648,8 @@ class CustomFlxColor {
 		return cast FlxColor.fromString(str);
 	}
 }
+#else
+// Web/HTML5 build: HSCRIPT_ALLOWED is off. PlayState still imports this module,
+// so provide an empty stub type to keep the import valid.
+class HScript {}
 #end
