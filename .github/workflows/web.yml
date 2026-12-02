@@ -35,6 +35,12 @@ jobs:
           haxelib run lime setup -y
           haxelib git flxanimate https://github.com/ShadowMario/flxanimate 9bcde0bde8a8c4ba3e4297f040409ec47a34db1a
 
+          - name: Show flxanimate code
+          run: |
+            P=$(haxelib libpath flxanimate)/flxanimate
+            echo "=== FlxAnimate.hx 570-590 ==="; sed -n '570,590p' $P/FlxAnimate.hx
+            echo "=== FlxAnimateFrames.hx 150-170 ==="; sed -n '150,170p' $P/frames/FlxAnimateFrames.hx
+
       - name: Convert ogg to mp3
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
