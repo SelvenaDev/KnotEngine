@@ -692,13 +692,13 @@ class Paths
 		if(spriteJson != null)
 		{
 			changedAtlasJson = true;
-			spriteJson = File.getContent(spriteJson);
+			spriteJson = #if sys File.getContent(spriteJson) #else Assets.getText(spriteJson) #end;
 		}
 
 		if(animationJson != null) 
 		{
 			changedAnimJson = true;
-			animationJson = File.getContent(animationJson);
+			animationJson = #if sys File.getContent(animationJson) #else Assets.getText(animationJson) #end;
 		}
 
 		// is folder or image path

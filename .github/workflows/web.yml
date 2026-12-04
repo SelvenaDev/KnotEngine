@@ -1,0 +1,69 @@
+name: Build Web (HTML5)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: krdlab/setup-haxe@v1
+        with:
+          haxe-version: 4.3.6
+
+      - name: Install libraries
+        run: |
+          haxelib install lime 8.1.2
+          haxelib install openfl 9.3.3
+          haxelib install flixel 5.9.0
+          haxelib install flixel-addons 3.2.3
+          haxelib install flixel-ui
+          haxelib install tjson
+          haxelib run lime setup -y
+          haxelib git flxanimate https://github.com/ShadowMario/flxanimate 9bcde0bde8a8c4ba3e4297f040409ec47a34db1a
+
+          - name: Show flxanimate code
+          run: |
+            P=$(haxelib libpath flxanimate)/flxanimate
+            echo "=== FlxAnimate.hx 570-590 ==="; sed -n '570,590p' $P/FlxAnimate.hx
+            echo "=== FlxAnimateFrames.hx 150-170 ==="; sed -n '150,170p' $P/frames/FlxAnimateFrames.hx
+
+      - name: Convert ogg to mp3
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          test -d assets || { echo "assets/ フォルダがリポジトリにありません"; exit 1; }
+          find assets -type f -name '*.ogg' | while read -r f; do
+            out="${f%.ogg}.mp3"
+            [ -f "$out" ] || ffmpeg -loglevel error -y -i "$f" -codec:a libmp3lame -q:a 4 "$out"
+          done
+
+      - name: Build HTML5
+        run: lime build html5 -final
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: export/web/bin
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
