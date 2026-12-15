@@ -226,6 +226,17 @@ class NoteSplash extends FlxSprite
 				frames = Paths.getSparrowAtlas(skin);
 			}
 		}
+
+		if (skin == defaultPixelNoteSplash + getSplashSkinPostfix() || skin == defaultPixelNoteSplash)
+		{
+			var pixelColors:Array<String> = ['purple', 'blue', 'green', 'orange'];
+			for (i in 0...pixelColors.length)
+				animation.addByPrefix('note$i-1', pixelColors[i], 24, false);
+			maxAnims = 1;
+			_configLoaded = skin;
+			return null;
+		}
+
 		config = precacheConfig(skin);
 		_configLoaded = skin;
 
