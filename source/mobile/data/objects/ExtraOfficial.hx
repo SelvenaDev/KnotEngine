@@ -1,14 +1,11 @@
 package mobile.data.objects;
 
-import openfl.display.BitmapData;
-import openfl.display.Shape;
-import flixel.graphics.FlxGraphic;
 import flixel.util.FlxSignal.FlxTypedSignal;
-import openfl.geom.Matrix;
 
 class ExtraOfficial extends MobileInputManager implements IMobileControls
 {
-	final offsetFir:Int = Std.int(FlxG.height / 4);
+	final offsetFir:Int = Std.int(FlxG.height * EXTRA_ZONE_HEIGHT_RATIO);
+	static inline var EXTRA_ZONE_HEIGHT_RATIO:Float = 0.25;
 
 	// Action Compile Build's Drama
 	public var buttonLeft:TouchButton;
@@ -44,14 +41,14 @@ class ExtraOfficial extends MobileInputManager implements IMobileControls
 			case NONE:
 				// lol
 			case SINGLE:
-				add(buttonExtra = createZone(0, offsetFir, FlxG.width, Std.int(FlxG.height / 4)));
+				add(buttonExtra = createZone(0, offsetFir, FlxG.width, Std.int(FlxG.height * EXTRA_ZONE_HEIGHT_RATIO)));
 				case DOUBLE:
-					add(buttonExtra2 = createZone(Std.int(FlxG.width / 2), offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4)));
-					add(buttonExtra = createZone(0, offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4)));
+					add(buttonExtra2 = createZone(Std.int(FlxG.width / 2), offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height * EXTRA_ZONE_HEIGHT_RATIO)));
+					add(buttonExtra = createZone(0, offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height * EXTRA_ZONE_HEIGHT_RATIO)));
 				case INVISIBLE:
 					// Invisible left/right touch zones used by the official layout.
-					add(buttonExtra2 = createZone(Std.int(FlxG.width / 2), offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4)));
-					add(buttonExtra = createZone(0, offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4)));
+					add(buttonExtra2 = createZone(Std.int(FlxG.width / 2), offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height * EXTRA_ZONE_HEIGHT_RATIO)));
+					add(buttonExtra = createZone(0, offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height * EXTRA_ZONE_HEIGHT_RATIO)));
 			}
 
 		for (button in Reflect.fields(this))
@@ -92,6 +89,10 @@ class ExtraOfficial extends MobileInputManager implements IMobileControls
 		zone.label.makeGraphic(1, 1, FlxColor.TRANSPARENT);
 		zone.statusAlphas = [];
 		zone.statusIndicatorType = NONE;
+		zone.immovable = true;
+		zone.solid = zone.moves = false;
+		zone.tag = 'EXTRA';
+		zone.parentAlpha = zone.alpha;
 		zone.onDown.callback = () -> onButtonDown.dispatch(zone);
 		zone.onOut.callback = zone.onUp.callback = () -> onButtonUp.dispatch(zone);
 		return zone;

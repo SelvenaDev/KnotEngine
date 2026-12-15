@@ -58,7 +58,7 @@ class MusicBeatState extends FlxUIState
 		{
 			removeMobileControls();
 			if (extraMode == null || ClientPrefs.data.extraButtons == 'NONE') return;
-			mobileControls = new TouchPad('NONE', 'NONE', extraMode);
+			mobileControls = new ExtraOfficial(extraMode);
 			if (mobileControls != null && mobileControls.instance != null)
 			{
 				if (ClientPrefs.data.extraButtons == 'SINGLE')

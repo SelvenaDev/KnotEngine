@@ -26,13 +26,7 @@ class ChartConverterState extends MusicBeatState
 	static inline var ROW_H:Int = 40;
 
 	var sources:Array<String> = [
-		'FNF_LEGACY',
-		'FNF_LEGACY_PSYCH',
-		'FNF_PSYCH_V1',
-		'FNF_VSLICE',
-		'FNF_LEGACY_NMV',
-		'FNF_KADE',
-		'FNF_LEGACY_FPS_PLUS'
+
 	];
 
 	var mode:Int = 0;
@@ -82,7 +76,7 @@ class ChartConverterState extends MusicBeatState
 		}
 
 		rootDir = ChartConverter.getRootDir();
-
+		sources = ChartConverter.getSources();
 		grpMenu = new FlxTypedGroup<Alphabet>();
 		add(grpMenu);
 
@@ -116,7 +110,7 @@ class ChartConverterState extends MusicBeatState
 		add(grpRows);
 
 		if (sources.length < 1)
-			descText.text = 'No Moonchart formats found.';
+			descText.text = ChartConverter.targetAvailable() ? 'No source chart formats found.' : 'Knot Engine chart format is unavailable.';
 		else
 			changeSelection(0);
 
@@ -230,9 +224,10 @@ class ChartConverterState extends MusicBeatState
 			{
 				if (f.startsWith('.'))
 					continue;
-				if (FileSystem.isDirectory(Path.join([dir, f])))
+				var full:String = Path.join([dir, f]);
+				if (FileSystem.isDirectory(full))
 					dirs.push(f);
-				else
+				else if (isChartFile(f))
 					files.push(f);
 			}
 		} catch (e:Dynamic) {
@@ -255,6 +250,12 @@ class ChartConverterState extends MusicBeatState
 		descText.text = 'A: open folder / convert chart     B: back';
 		drawRows();
 		#end
+	}
+
+	function isChartFile(name:String):Bool
+	{
+		var ext:String = Path.extension(name).toLowerCase();
+		return ext == 'json' || ext == 'sm' || ext == 'ssc' || ext == 'chart' || ext == 'ini';
 	}
 
 	function drawRows()
@@ -305,18 +306,20 @@ class ChartConverterState extends MusicBeatState
 
 	function goBack()
 	{
-		if (mode == 1) {
-			var parent:String = Path.addTrailingSlash(Path.directory(Path.removeTrailingSlashes(curDir)));
-			if (curDir == rootDir || parent.length < 1 || parent == curDir)
-			{
-				setMode(0);
-				changeSelection(0);
-			} else
-				loadDir(parent);
-			return;
-
+		if (mode == 0)
+		{
 			MusicBeatState.switchState(new MasterEditorMenu());
+			return;
 		}
+
+		var parent:String = Path.addTrailingSlash(Path.directory(Path.removeTrailingSlashes(curDir)));
+		if (curDir == rootDir || parent.length < 1 || parent == curDir)
+		{
+			setMode(0);
+			changeSelection(0);
+		}
+		else
+			loadDir(parent);
 	}
 
 	override function update(elapsed:Float)
