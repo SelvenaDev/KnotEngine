@@ -25,6 +25,7 @@ class NoteSplash extends FlxSprite
 	private var _holdCoverAnchorY:Float = 0;
 
 	public static var defaultNoteSplash(default, never):String = 'noteSplashes/noteSplashes';
+	public static var defaultPixelNoteSplash(default, never):String = 'noteSplashes/pixelNoteSplash';
 	public static var configs:Map<String, NoteSplashConfig> = new Map<String, NoteSplashConfig>();
 
 	public function new(x:Float = 0, y:Float = 0) {
@@ -34,7 +35,7 @@ class NoteSplash extends FlxSprite
 
 		var skin:String = null;
 		if(PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0) skin = PlayState.SONG.splashSkin;
-		else skin = defaultNoteSplash + getSplashSkinPostfix();
+		else skin = getDefaultSplashSkin();
 		
 		rgbShader = new PixelSplashShaderRef();
 		shader = rgbShader.shader;
@@ -66,7 +67,7 @@ class NoteSplash extends FlxSprite
 		var texture:String = null;
 		if(note != null && note.noteSplashData.texture != null) texture = note.noteSplashData.texture;
 		else if(PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0) texture = PlayState.SONG.splashSkin;
-		else texture = defaultNoteSplash + getSplashSkinPostfix();
+		else texture = getDefaultSplashSkin();
 		
 		var config:NoteSplashConfig = null;
 		if(_textureLoaded != texture)
@@ -132,10 +133,10 @@ class NoteSplash extends FlxSprite
 
 		var color:String = Note.colArray[FlxMath.wrap(direction, 0, Note.colArray.length - 1)];
 		color = color.substr(0, 1).toUpperCase() + color.substr(1);
-		var skin:String = 'noteSplashes/holdCover' + color;
+		var skin:String = getHoldCoverSkin(color, false);
 		if (endCover)
 		{
-			var endSkin:String = 'noteSplashes/holdCoverEnd' + color;
+			var endSkin:String = getHoldCoverSkin(color, true);
 			var endFrames = Paths.getSparrowAtlas(endSkin);
 			if (endFrames != null)
 			{
@@ -155,8 +156,10 @@ class NoteSplash extends FlxSprite
 
 		var animationName:String = endCover ? 'holdCoverEnd' : 'holdCover';
 		var prefixes:Array<String> = endCover
-			? ['holdCoverEnd' + color, 'holdCover end ' + color.toLowerCase(), 'holdCoverEnd ' + color.toLowerCase(), 'holdCover end']
-			: ['holdCover' + color, 'holdCover ' + color.toLowerCase(), 'holdCover' + color.toLowerCase(), 'holdCover'];
+			? ['pixelHoldCoverEnd' + color, 'pixelHoldCover end ' + color.toLowerCase(), 'pixelHoldCoverEnd ' + color.toLowerCase(), 'pixelHoldCover end',
+				'holdCoverEnd' + color, 'holdCover end ' + color.toLowerCase(), 'holdCoverEnd ' + color.toLowerCase(), 'holdCover end']
+			: ['pixelHoldCover' + color, 'pixelHoldCover ' + color.toLowerCase(), 'pixelHoldCover' + color.toLowerCase(), 'pixelHoldCover',
+				'holdCover' + color, 'holdCover ' + color.toLowerCase(), 'holdCover' + color.toLowerCase(), 'holdCover'];
 
 		for (prefix in prefixes)
 		{
@@ -240,6 +243,35 @@ class NoteSplash extends FlxSprite
 			maxAnims++;
 			//trace('currently: $maxAnims');
 		}
+	}
+
+	private function getDefaultSplashSkin():String
+	{
+		var skin:String = defaultNoteSplash + getSplashSkinPostfix();
+		if (PlayState.isPixelStage)
+		{
+			var pixelSkin:String = defaultPixelNoteSplash + getSplashSkinPostfix();
+			if (hasAtlas(pixelSkin))
+				return pixelSkin;
+		}
+		return skin;
+	}
+
+	private function getHoldCoverSkin(color:String, endCover:Bool):String
+	{
+		var normal:String = 'noteSplashes/holdCover' + (endCover ? 'End' : '') + color;
+		if (!PlayState.isPixelStage)
+			return normal;
+
+		var pixel:String = 'noteSplashes/pixelHoldCover' + (endCover ? 'End' : '') + color;
+		if (hasAtlas(pixel))
+			return pixel;
+		return normal;
+	}
+
+	private function hasAtlas(skin:String):Bool
+	{
+		return Paths.fileExists('images/' + skin + '.xml', TEXT) && Paths.fileExists('images/' + skin + '.png', IMAGE);
 	}
 
 	public static function precacheConfig(skin:String)
