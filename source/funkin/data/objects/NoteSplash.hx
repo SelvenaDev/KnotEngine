@@ -155,11 +155,10 @@ class NoteSplash extends FlxSprite
 		_holdCoverAnchorY = y;
 
 		var animationName:String = endCover ? 'holdCoverEnd' : 'holdCover';
+		var lowerColor:String = color.toLowerCase();
 		var prefixes:Array<String> = endCover
-			? ['pixelHoldCoverEnd' + color, 'pixelHoldCover end ' + color.toLowerCase(), 'pixelHoldCoverEnd ' + color.toLowerCase(), 'pixelHoldCover end',
-				'holdCoverEnd' + color, 'holdCover end ' + color.toLowerCase(), 'holdCoverEnd ' + color.toLowerCase(), 'holdCover end']
-			: ['pixelHoldCover' + color, 'pixelHoldCover ' + color.toLowerCase(), 'pixelHoldCover' + color.toLowerCase(), 'pixelHoldCover',
-				'holdCover' + color, 'holdCover ' + color.toLowerCase(), 'holdCover' + color.toLowerCase(), 'holdCover'];
+			? [lowerColor + 'End', lowerColor + 'end', 'pixelHoldCoverEnd' + color, 'pixelHoldCover end ' + lowerColor]
+			: [lowerColor, 'pixelHoldCover' + color, 'pixelHoldCover ' + lowerColor];
 
 		for (prefix in prefixes)
 		{
@@ -274,7 +273,7 @@ class NoteSplash extends FlxSprite
 		if (!PlayState.isPixelStage)
 			return normal;
 
-		var pixel:String = 'noteSplashes/pixelHoldCover' + (endCover ? 'End' : '') + color;
+		var pixel:String = 'noteSplashes/pixelHoldCover';
 		if (hasAtlas(pixel))
 			return pixel;
 		return normal;
