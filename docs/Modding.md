@@ -9,6 +9,8 @@ KnotEngineにはゲーム内のMod Editorがあります。外部のPythonツー
 3. 上下キーで編集するファイルを選択する
 4. Enterでテキスト編集を開始する
 
+Modがまだない場合は、Mod EditorでEnterを押して名前を入力し、もう一度Enterを押すと新規Modを作成できます。既存Modがある場合はMod Editorで `N` を押すと同じ作成画面を開けます。フォルダ構成、`pack.json`、READMEは自動生成されます。
+
 編集対象はLua、HScript、JSON、TXT、XML、シェーダーなどです。保存は `Ctrl+S`、戻るときも未保存内容を自動保存します。
 
 ## テストプレイ

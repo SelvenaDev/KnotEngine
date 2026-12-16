@@ -37,6 +37,9 @@ class ModEditorState extends MusicBeatState
 	var titleText:FlxText;
 	var statusText:FlxText;
 	var editor:FlxInputText;
+	var modNameInput:FlxInputText;
+	var createHint:FlxText;
+	var creatingMod:Bool = false;
 	var currentPath:String = null;
 	var dirty:Bool = false;
 
@@ -72,11 +75,20 @@ class ModEditorState extends MusicBeatState
 		statusText.setFormat(Paths.font('vcr.ttf'), 16, FlxColor.WHITE, LEFT);
 		add(statusText);
 
+		createHint = new FlxText(350, 100, FlxG.width - 375, 'Enter a name, then press ENTER to create a new Mod.', 20);
+		createHint.setFormat(Paths.font('vcr.ttf'), 20, FlxColor.WHITE, LEFT);
+		createHint.visible = false;
+		add(createHint);
+
+		modNameInput = new FlxInputText(350, 145, FlxG.width - 375, 'my-mod', 20, FlxColor.WHITE, 0xFF2A2A38);
+		modNameInput.visible = false;
+		add(modNameInput);
+
 		loadMods();
 		if (modDirectories.length > 0)
 			loadFiles();
 		else
-			setStatus('No mods found. Create a folder in mods/ first.');
+			showCreatePrompt();
 
 		#if mobile
 		addTouchPad('UP_DOWN', 'A_B');
@@ -88,11 +100,19 @@ class ModEditorState extends MusicBeatState
 	{
 		if (controls.BACK)
 		{
+			if (modNameInput != null && modNameInput.hasFocus)
+			{
+				modNameInput.hasFocus = false;
+				return;
+			}
 			if (dirty)
 				saveFile();
 			MusicBeatState.switchState(new MasterEditorMenu());
 			return;
 		}
+
+		if (!editor.hasFocus && !creatingMod && FlxG.keys.justPressed.N)
+			showCreatePrompt();
 
 		if (controls.UI_LEFT_P)
 		{
@@ -115,9 +135,21 @@ class ModEditorState extends MusicBeatState
 
 		if (controls.ACCEPT && !editor.hasFocus)
 		{
-			editor.hasFocus = true;
-			setStatus('Editing ' + currentPath + ' | CTRL+S save | ESC close editor');
+			if (creatingMod && modNameInput != null)
+			{
+				modNameInput.hasFocus = true;
+				setStatus('Type a Mod name and press ENTER to create it.');
+			}
+			else
+			{
+				editor.hasFocus = true;
+				setStatus('Editing ' + currentPath + ' | CTRL+S save | ESC close editor');
+			}
 		}
+
+		if (creatingMod && modNameInput != null && modNameInput.hasFocus
+			&& FlxG.keys.justPressed.ENTER)
+			createMod(modNameInput.text);
 
 		if (FlxG.keys.justPressed.S && FlxG.keys.pressed.CONTROL)
 			saveFile();
@@ -138,6 +170,73 @@ class ModEditorState extends MusicBeatState
 			if (current >= 0)
 				selectedMod = current;
 		}
+	}
+
+	function showCreatePrompt():Void
+	{
+		creatingMod = true;
+		fileTexts.visible = false;
+		editor.visible = false;
+		createHint.visible = true;
+		modNameInput.visible = true;
+		setStatus('No Mods found. Press ENTER, enter a name, then press ENTER again.');
+	}
+
+	function createMod(rawName:String):Void
+	{
+		var name:String = rawName == null ? '' : StringTools.trim(rawName).toLowerCase();
+		name = new EReg('[^A-Za-z0-9_-]', 'g').replace(name, '-');
+		while (name.indexOf('--') >= 0)
+			name = StringTools.replace(name, '--', '-');
+		if (name.length < 1)
+		{
+			setStatus('Invalid Mod name. Use letters, numbers, hyphens or underscores.');
+			return;
+		}
+
+		var root:String = Paths.mods(name);
+		try
+		{
+			createDirectory(root);
+			for (folder in ['data', 'images', 'songs', 'scripts', 'stages', 'weeks', 'sounds', 'music', 'shaders', 'fonts', 'videos'])
+				createDirectory(Path.join([root, folder]));
+
+			var pack:String = '{\n'
+				+ '  "name": "' + name + '",\n'
+				+ '  "description": "A Knot Engine Mod",\n'
+				+ '  "runsGlobally": false\n'
+				+ '}\n';
+			File.saveContent(Path.join([root, 'pack.json']), pack);
+			File.saveContent(Path.join([root, 'README.txt']),
+				'Put your Mod files in images/, songs/, data/, scripts/ and other folders.\n');
+
+			Mods.updatedOnState = false;
+			Mods.currentModDirectory = name;
+			loadMods();
+			selectedMod = modDirectories.indexOf(name);
+			createHint.visible = false;
+			modNameInput.visible = false;
+			creatingMod = false;
+			fileTexts.visible = true;
+			editor.visible = true;
+			loadFiles();
+			setStatus('Created Mod "' + name + '". Add files to its folders or create them in the editor.');
+		}
+		catch (error:Dynamic)
+		{
+			setStatus('Could not create Mod: ' + error);
+		}
+	}
+
+	function createDirectory(path:String):Void
+	{
+		if (FileSystem.exists(path))
+			return;
+		var parent:String = Path.directory(path);
+		if (parent != null && parent.length > 0 && parent != path)
+			createDirectory(parent);
+		if (!FileSystem.exists(path))
+			FileSystem.createDirectory(path);
 	}
 
 	function loadFiles():Void
