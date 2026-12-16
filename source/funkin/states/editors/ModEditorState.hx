@@ -40,6 +40,7 @@ class ModEditorState extends MusicBeatState
 	var modNameInput:FlxInputText;
 	var createHint:FlxText;
 	var creatingMod:Bool = false;
+	var promptMode:String = null;
 	var currentPath:String = null;
 	var dirty:Bool = false;
 
@@ -105,14 +106,31 @@ class ModEditorState extends MusicBeatState
 				modNameInput.hasFocus = false;
 				return;
 			}
+			if (promptMode != null)
+			{
+				closePrompt();
+				return;
+			}
 			if (dirty)
 				saveFile();
 			MusicBeatState.switchState(new MasterEditorMenu());
 			return;
 		}
 
-		if (!editor.hasFocus && !creatingMod && FlxG.keys.justPressed.N)
-			showCreatePrompt();
+		if (!editor.hasFocus && !creatingMod)
+		{
+			if (FlxG.keys.justPressed.M)
+				showCreatePrompt();
+			else if (FlxG.keys.justPressed.N)
+				showOperationPrompt('createFile', 'new-file.txt', 'New file path (example: scripts/main.lua):');
+			else if (FlxG.keys.justPressed.F)
+				showOperationPrompt('createFolder', 'new-folder', 'New folder path:');
+			else if (FlxG.keys.justPressed.R)
+				showOperationPrompt(FlxG.keys.pressed.SHIFT ? 'renameFolder' : 'renameFile', selectedName(),
+					FlxG.keys.pressed.SHIFT ? 'Rename selected file folder:' : 'Rename selected file:');
+			else if (FlxG.keys.justPressed.DELETE)
+				deleteSelected(FlxG.keys.pressed.SHIFT);
+		}
 
 		if (controls.UI_LEFT_P)
 		{
@@ -135,10 +153,10 @@ class ModEditorState extends MusicBeatState
 
 		if (controls.ACCEPT && !editor.hasFocus)
 		{
-			if (creatingMod && modNameInput != null)
+			if ((creatingMod || promptMode != null) && modNameInput != null)
 			{
 				modNameInput.hasFocus = true;
-				setStatus('Type a Mod name and press ENTER to create it.');
+				setStatus(creatingMod ? 'Type a Mod name and press ENTER to create it.' : 'Type a value and press ENTER to confirm.');
 			}
 			else
 			{
@@ -150,6 +168,9 @@ class ModEditorState extends MusicBeatState
 		if (creatingMod && modNameInput != null && modNameInput.hasFocus
 			&& FlxG.keys.justPressed.ENTER)
 			createMod(modNameInput.text);
+		else if (promptMode != null && modNameInput != null && modNameInput.hasFocus
+			&& FlxG.keys.justPressed.ENTER)
+			applyPrompt(modNameInput.text);
 
 		if (FlxG.keys.justPressed.S && FlxG.keys.pressed.CONTROL)
 			saveFile();
@@ -175,11 +196,154 @@ class ModEditorState extends MusicBeatState
 	function showCreatePrompt():Void
 	{
 		creatingMod = true;
+		promptMode = null;
 		fileTexts.visible = false;
 		editor.visible = false;
 		createHint.visible = true;
 		modNameInput.visible = true;
 		setStatus('No Mods found. Press ENTER, enter a name, then press ENTER again.');
+	}
+
+	function showOperationPrompt(mode:String, value:String, message:String):Void
+	{
+		if (modDirectories.length < 1)
+			return;
+		promptMode = mode;
+		createHint.text = message;
+		createHint.visible = true;
+		fileTexts.visible = false;
+		editor.visible = false;
+		modNameInput.visible = true;
+		modNameInput.text = value == null ? '' : value;
+		modNameInput.hasFocus = false;
+		setStatus('Press ENTER to confirm, BACK to cancel.');
+	}
+
+	function closePrompt():Void
+	{
+		promptMode = null;
+		createHint.visible = false;
+		modNameInput.visible = false;
+		fileTexts.visible = true;
+		editor.visible = true;
+	}
+
+	function selectedName():String
+	{
+		if (files.length < 1)
+			return '';
+		if (FlxG.keys.pressed.SHIFT)
+		{
+			var folder:String = Path.directory(currentPath);
+			return folder == Paths.mods(modDirectories[selectedMod]) ? '' : Path.withoutDirectory(folder);
+		}
+		return Path.withoutDirectory(files[selectedFile]);
+	}
+
+	function applyPrompt(rawValue:String):Void
+	{
+		var value:String = StringTools.trim(rawValue == null ? '' : rawValue);
+		if (value.length < 1)
+		{
+			setStatus('Name cannot be empty.');
+			return;
+		}
+
+		try
+		{
+			var root:String = Paths.mods(modDirectories[selectedMod]);
+			switch (promptMode)
+			{
+				case 'createFile':
+					var relativeFile:String = safeRelativePath(value);
+					if (Path.extension(relativeFile).length < 1)
+						relativeFile += '.txt';
+					var filePath:String = Path.join([root, relativeFile]);
+					createDirectory(Path.directory(filePath));
+					if (!FileSystem.exists(filePath))
+						File.saveContent(filePath, '');
+					setStatus('Created file ' + relativeFile);
+				case 'createFolder':
+					var relativeFolder:String = safeRelativePath(value);
+					createDirectory(Path.join([root, relativeFolder]));
+					setStatus('Created folder ' + relativeFolder);
+				case 'renameFile':
+					if (currentPath == null) throw 'No file selected.';
+					var newFile:String = sanitizeName(value);
+					if (Path.extension(newFile).length < 1)
+						newFile += Path.extension(currentPath).length > 0 ? '.' + Path.extension(currentPath) : '.txt';
+					FileSystem.rename(currentPath, Path.join([Path.directory(currentPath), newFile]));
+					setStatus('Renamed file to ' + newFile);
+				case 'renameFolder':
+					var oldFolder:String = Path.directory(currentPath);
+					if (oldFolder == root) throw 'The Mod root folder cannot be renamed.';
+					FileSystem.rename(oldFolder, Path.join([Path.directory(oldFolder), sanitizeName(value)]));
+					setStatus('Renamed folder to ' + sanitizeName(value));
+			}
+			closePrompt();
+			loadFiles();
+		}
+		catch (error:Dynamic)
+		{
+			setStatus('Operation failed: ' + error);
+		}
+	}
+
+	function deleteSelected(folder:Bool):Void
+	{
+		if (files.length < 1 || currentPath == null)
+			return;
+		try
+		{
+			var root:String = Paths.mods(modDirectories[selectedMod]);
+			var target:String = folder ? Path.directory(currentPath) : currentPath;
+			if (target == root)
+			{
+				setStatus('The Mod root folder cannot be deleted.');
+				return;
+			}
+			if (folder)
+				deleteDirectoryRecursive(target);
+			else
+				FileSystem.deleteFile(target);
+			loadFiles();
+			setStatus('Deleted ' + (folder ? 'folder.' : 'file.'));
+		}
+		catch (error:Dynamic)
+		{
+			setStatus('Delete failed: ' + error);
+		}
+	}
+
+	function deleteDirectoryRecursive(directory:String):Void
+	{
+		for (entry in FileSystem.readDirectory(directory))
+		{
+			var full:String = Path.join([directory, entry]);
+			if (FileSystem.isDirectory(full))
+				deleteDirectoryRecursive(full);
+			else
+				FileSystem.deleteFile(full);
+		}
+		FileSystem.deleteDirectory(directory);
+	}
+
+	function sanitizeName(value:String):String
+	{
+		var name:String = new EReg('[^A-Za-z0-9_.-]', 'g').replace(value, '-');
+		return name.length > 0 ? name : 'untitled';
+	}
+
+	function safeRelativePath(value:String):String
+	{
+		var output:Array<String> = [];
+		for (part in StringTools.replace(value, '\\', '/').split('/'))
+		{
+			var clean:String = sanitizeName(StringTools.trim(part));
+			if (clean.length > 0 && clean != '.' && clean != '..')
+				output.push(clean);
+		}
+		return output.join('/');
 	}
 
 	function createMod(rawName:String):Void
