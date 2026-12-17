@@ -157,8 +157,14 @@ class NoteSplash extends FlxSprite
 		var animationName:String = endCover ? 'holdCoverEnd' : 'holdCover';
 		var lowerColor:String = color.toLowerCase();
 		var prefixes:Array<String> = endCover
-			? [lowerColor + 'End', lowerColor + 'end', 'pixelHoldCoverEnd' + color, 'pixelHoldCover end ' + lowerColor]
-			: [lowerColor, 'pixelHoldCover' + color, 'pixelHoldCover ' + lowerColor];
+			? [
+				'holdCoverEnd' + color, 'holdCover end ' + lowerColor, 'holdCoverEnd ' + lowerColor, 'holdCover end',
+				lowerColor + 'End', lowerColor + 'end', 'pixelHoldCoverEnd' + color, 'pixelHoldCover end ' + lowerColor
+			]
+			: [
+				'holdCover' + color, 'holdCover ' + lowerColor, 'holdCover' + lowerColor, 'holdCover',
+				lowerColor, 'pixelHoldCover' + color, 'pixelHoldCover ' + lowerColor
+			];
 
 		for (prefix in prefixes)
 		{
